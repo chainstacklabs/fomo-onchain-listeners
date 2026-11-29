@@ -28,19 +28,9 @@ Subdirectories, so that the numbered files at the top level of `scripts/` are th
 somebody watching FOMO has to read:
 
 - `shared/` — modules the scripts import rather than run:
-  - `feed.py` — the `Trade` every listener emits, and how a row is printed and recorded.
-  - `evm.py`, `solana.py` — one per kind of chain: addresses, topics and program ids, plus the
-    decoding that needs no network. Nothing here makes a request. `evm.py` holds `CHAINS`, one
-    row per EVM chain FOMO trades on: what differs between them, since their contracts do not.
   - `env.py` — `endpoint("NAME")` returns it or exits naming it; `optional("NAME")` for the
     callers that decide for themselves, which is how a listener reading its endpoint at module
     level stays safe to import.
-  - `geyser.py` — the channel credentials and the `Subscribe` request the two gRPC listeners
-    share, differing only in the account watched. Builds the request; never sends it.
-  - `transports.py` — the one table of which transports exist: the module behind each name, the
-    chain it reads, the variables it cannot start without, and how it differs from the others on
-    its chain. Adding a transport is one row here, and `00` and `compare_listeners` both pick
-    from it by name so they cannot disagree about what exists.
   - `cli.py` — `run(name, listen)` is how a listener is started from the command line: it parses
     the duration and the wallets, requires the endpoints, prints the line the run opens with, and
     prints the tally on the way out even when the transport raised. `wallet_shaped()` is here too,
@@ -53,29 +43,11 @@ somebody watching FOMO has to read:
 - `maintenance/` — scripts that check this repository, or measure the market around it, rather
   than read FOMO's own flow. Unnumbered, run the same way as the rest, and none of them is
   needed to run a listener:
-  - `verify_registry.py` — re-checks every claim in `registry.json`, which sits beside it,
-    against every chain whose endpoint is set.
-  - `probe_chain.py` — whether FOMO runs on an EVM chain the way the listeners expect: the
-    contracts present, recorded FOMO wallets carrying the delegation there, and who else shares
-    it, by bundler and by paymaster. Run it before a chain gets a row in `CHAINS`.
-  - `event_inventory.py` — what each recorded contract actually emits over a block window, for
-    when the registry has gone stale and the question is what replaced it.
   - `compare_listeners.py` — the FOMO-keyed transports at once on one event loop, all of them or
     the ones named, reporting coverage and lag against the others on the same chain. Imports them
     through `transports.py` rather than copying them. The payout pair stays out: it groups by
     chain, and the two Solana subjects would each be charged for rows the other was never
     subscribed to.
-  - `active_wallets.py` — mines `runs/` for the wallets that keep trading, so a test has a live
-    address to point at. Touches no network.
-  - `volume.py` — FOMO's own volume over a window, out of `runs/`, counted once per trade so a
-    crossing trade is never counted on both of its chains, then grouped by the chain the swap ran
-    on. Cash moving to Solana is counted beside the table, never as volume. Touches no network and
-    prices nothing but stablecoins; what it cannot attribute is printed as a count.
-  - `relay_share.py` — how much of Relay's deposit volume is FOMO's, and who else deposits into
-    Relay. The odd one out here: it measures the market rather than checking the repository, and
-    it is the only script that reads a third chain (Relay's own, for the whole-protocol
-    denominator) and the only one with an offchain dependency (CoinGecko, for ETH/SOL/BTC).
-    Assets it cannot price are counted and reported unpriced, never folded in at a guess.
 
   Each one puts `scripts/` on `sys.path` before importing `shared/`. Ruff allows a bare
   `sys.path.insert(...)` ahead of the imports, so none of them needs a `noqa: E402` — compute
@@ -143,12 +115,8 @@ rest of `maintenance/` are never imported and run at module level.
 `01` and `02` read the same flow and are laid out the same way, so either can be read top to
 bottom and any one step lifted out of it:
 
-- module level, no network and no state — the pure steps. `01` has `wanted`, `is_fomo` and
-  `sold_in_span`; `02` has `result`, `operation_boundaries`, `swaps_by_transaction`, `read_intents`
-  and its own `sold_in_span`, which reads raw `Transfer` logs where `01` reads what its
-  subscription recorded.
-- module level, one call each — the lookups. `01` has `rpc`, `token_meta`, `app_of`, `receipt_of`,
-  `transaction_of` and `order_of`, and each takes the cache it should remember its answer in
+- module level, no network and no state — the pure steps.
+- module level, one call each — the lookups. Each takes the cache it should remember its answer in
   rather than closing over one, so none of them holds state and any of them can be called on its
   own.
 - inside `listen()` — the transport, and nothing else: what to subscribe to, and when a log has
