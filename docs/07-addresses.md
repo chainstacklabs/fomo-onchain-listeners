@@ -148,7 +148,7 @@ Chain id 537713, RPC `https://rpc.chain.relay.link` and `wss://rpc.chain.relay.l
 
 ## Where this comes from
 
-Read from the chains. Every address here was re-verified on 2026-12-03 by
+Read from the chains. Every address here outside Relay Chain was re-verified on 2026-12-03 by
 [`maintenance/verify_registry.py`](../scripts/maintenance/verify_registry.py) against Robinhood
 Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium and Solana mainnet — code present where code
 is expected, EOAs still EOAs, every recorded event still firing at its address on Robinhood Chain,

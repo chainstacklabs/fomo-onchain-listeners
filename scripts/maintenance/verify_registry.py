@@ -193,15 +193,16 @@ for network, chain in CHAINS.items():
     # The block time turns minutes into blocks for 07's lookback and sets how long 02 waits on
     # a quiet socket. Chains change it: Base went from 2 s to 0.2 s on 2026-11-05. Read raw,
     # because web3 refuses to parse a BNB Smart Chain header's oversized extraData.
-    number = int(here.provider.make_request("eth_blockNumber", [])["result"], 16)
-    stamps = [
-        int(here.provider.make_request("eth_getBlockByNumber", [hex(n), False])["result"]["timestamp"], 16)
-        for n in (number - 1000, number)
-    ]
-    measured = (stamps[1] - stamps[0]) / 1000
+    # The newest block is read once, whole: a load-balanced endpoint asked for it again by
+    # number can land on a backend that has not reached it yet.
+    latest = here.provider.make_request("eth_getBlockByNumber", ["latest", False])["result"]
+    earlier = here.provider.make_request("eth_getBlockByNumber", [hex(int(latest["number"], 16) - 1000), False])
+    measured = (int(latest["timestamp"], 16) - int(earlier["result"]["timestamp"], 16)) / 1000
+    # A factor of 1.5 either way: BNB Smart Chain ran a quarter slow for an hour on 2026-12-03,
+    # which is weather, while a changed block time moves it by far more.
     check(
         f"{network}: blocks are {chain.block_seconds} s apart",
-        abs(measured - chain.block_seconds) <= chain.block_seconds / 4,
+        chain.block_seconds / 1.5 <= measured <= chain.block_seconds * 1.5,
         f"chain says {measured:.3f} s",
     )
     for name, address in shared_contracts.items():
