@@ -86,6 +86,9 @@ ROUTERS = {
 # Programs every transaction touches, which say nothing about where a swap ran.
 PLUMBING = {"ComputeBudget111111111111111111111111111111", "11111111111111111111111111111111"}
 PLUMBING |= {"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"}
+# FOMO's own program, deployed 2026-12-02: the co-signer calls it with `prepare_vault` beside the
+# swap, so it sits in the transaction without running any of it.
+PLUMBING |= {"6JM5ERw7bT2mAirTthqBxox82NVtT9KVVWt3M6qJtPEM"}
 
 WSOL = "So11111111111111111111111111111111111111112"
 SOL_DUST = 0.005  # rent of a token account is 0.002 SOL

@@ -759,7 +759,7 @@
     ]
   },
   "relayApi": {
-    "rest": "https://api.relay.link/requests/v2?orderId=<bytes32 from the deposit>",
+    "rest": "https://api.relay.link/requests/v3?orderId=<bytes32 from the deposit> (x-api-key header required)",
     "websocket": "wss://ws.relay.link",
     "subscribe": {
       "type": "subscribe",
@@ -779,7 +779,7 @@
       "the websocket acks a subscription on the onchain order id and delivers nothing",
       "pending records never carry currencyOut: 353 requests tracked, 34 transitions, 0 exceptions",
       "records carry referrer:'fomo' - Relay's data labels the integrator",
-      "v2 deprecated 2026-07-22, sunset 2026-11-24 (Deprecation and Sunset headers, read 2026-11-01); successor /requests/v3 returns 400 without an x-api-key header",
+      "v2 deprecated 2026-07-22, sunset 2026-11-24 (Deprecation and Sunset headers, read 2026-11-01), 404 since (read 2026-12-03); successor /requests/v3 returns 400 without an x-api-key header",
       "Not needed for the join. Both legs carry the order id onchain, so nothing here depends on this API."
     ]
   },
@@ -811,9 +811,10 @@
       "ComputeBudget111111111111111111111111111111",
       "11111111111111111111111111111111",
       "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+      "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+      "6JM5ERw7bT2mAirTthqBxox82NVtT9KVVWt3M6qJtPEM"
     ],
-    "plumbingNote": "Present in almost every transaction. Exclude before naming the router.",
+    "plumbingNote": "Present in almost every transaction, or beside the swap without running it. Exclude before naming the router. 6JM5ERw7… is FOMO's program (upgrade authority kA2z5Yixv9uzd6f2Ct19uowjuyqqbiiMxksRPFbukpT, deployed 2026-12-02): the co-signer calls it with prepare_vault as its own top-level instruction in about half of co-signed swaps on 2026-12-03.",
     "rentDust": {
       "threshold": 0.005,
       "what": "Closing a wrapped-SOL account refunds its rent, about 0.002 SOL, to the wallet. It appears as a positive SOL delta beside the real trade and will be picked as the bought side.",

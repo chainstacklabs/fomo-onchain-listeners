@@ -90,8 +90,8 @@ The order id is written on both chains, so the two legs join by reading them:
 finds the other. It does the same for the intent route, given either leg or the intent id.
 
 > [!NOTE]
-> Relay's own API is on its way out. `/requests/v2` answers without a key until its sunset on
-> 2026-11-24; its successor, `/requests/v3`, refuses any request without an `x-api-key` header
+> Relay's own API needs a key. `/requests/v2`, which answered without one, was sunset on
+> 2026-11-24 and returns 404; its successor, `/requests/v3`, refuses any request without an `x-api-key` header
 > ([migration guide](https://docs.relay.link/references/api/api_guides/migrating-to-requests-v3)). Nothing here depends on either: both legs carry the order id
 > onchain.
 
@@ -230,6 +230,6 @@ four events are re-checked by
 From Relay's documentation and API. The order lifecycle, the oracle's part in reimbursing a solver,
 and how a solver receives the order data behind an id — read from `docs.relay.link` and
 `api.relay.link` on 2026-08-31. The sunset date and the successor are the `Sunset` and `Link`
-headers `/requests/v2` returned on 2026-11-01, and `/requests/v3` answered without a key with a 400
-naming the missing `x-api-key`. That `/requests/v2` returned no request for an intent id was read on
+headers `/requests/v2` returned on 2026-11-01; it answered 404 on 2026-12-03, and `/requests/v3`
+answered without a key with a 400 naming the missing `x-api-key`. That `/requests/v2` returned no request for an intent id was read on
 2026-11-09. Nothing in this document decodes from either.

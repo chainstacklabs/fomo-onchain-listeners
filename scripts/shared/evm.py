@@ -65,7 +65,7 @@ CHAINS = {
         chain_id=8453,
         native="ETH",
         cash=("0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",),  # USDC
-        block_seconds=2.0,
+        block_seconds=0.2,  # 2 s until 2026-11-05
     ),
     "eth": Chain(
         code="ETH",
@@ -85,7 +85,7 @@ CHAINS = {
         native="MON",
         # USDC, USDT0
         cash=("0x754704bc059f8c67012fed69bc8a327a5aafb603", "0xe7cd86e13ac4309349f30b3435a9d337750fc82d"),
-        block_seconds=0.4,
+        block_seconds=0.3,
     ),
     "elysium": Chain(
         code="ELY",
@@ -94,7 +94,7 @@ CHAINS = {
         chain_id=99901,
         native="HYPE",
         cash=("0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",),  # USDC
-        block_seconds=0.12,
+        block_seconds=0.1,
     ),
 }
 
