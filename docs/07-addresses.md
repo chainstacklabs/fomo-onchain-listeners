@@ -141,14 +141,14 @@ Chain id 537713, RPC `https://rpc.chain.relay.link` and `wss://rpc.chain.relay.l
 | `mainnet.hudson.jito.wtf` | where Solana transactions are submitted |
 
 > [!NOTE]
-> Relay's API is versioned and on its way out: `/requests/v2` answers without a key until its
-> sunset on 2026-11-24, and its successor `/requests/v3` requires an `x-api-key` header
+> Relay's API needs a key: `/requests/v2`, which answered without one, was sunset on 2026-11-24
+> and returns 404, and its successor `/requests/v3` requires an `x-api-key` header
 > ([migration guide](https://docs.relay.link/references/api/api_guides/migrating-to-requests-v3)). Relay's own UI for these transactions is at
 > [relay.link/transactions](https://relay.link/transactions).
 
 ## Where this comes from
 
-Read from the chains. Every address here was re-verified on 2026-11-09 by
+Read from the chains. Every address here was re-verified on 2026-12-03 by
 [`maintenance/verify_registry.py`](../scripts/maintenance/verify_registry.py) against Robinhood
 Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium and Solana mainnet — code present where code
 is expected, EOAs still EOAs, every recorded event still firing at its address on Robinhood Chain,
@@ -161,6 +161,7 @@ carrying FOMO's delegation on 2026-10-30, and the paymaster `0x8888888888…` wa
 tria by the `referrer` on the Relay records of the deposits it sponsored.
 
 From FOMO's app. The offchain hosts — iOS v1.87.1, captured 2026-08-31. Relay's sunset date and
-successor are the headers `api.relay.link` returned on 2026-11-01. Relay Chain's contracts
+successor are the headers `api.relay.link` returned on 2026-11-01; `/requests/v2` answered 404
+on 2026-12-03. Relay Chain's contracts
 are named from Relay's documentation and read over `rpc.chain.relay.link`, which the verifier does
 not reach.

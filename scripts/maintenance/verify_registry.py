@@ -12,8 +12,9 @@ still EOAs, every venue factory and the V4 pool manager and both non-AMM venues 
 USDG really is 6 decimals, each registered event still fires, and the wallet fingerprint
 still separates a FOMO wallet from a lookalike and still matches the one shared/evm.py hands
 the listeners. Then every other EVM chain in shared/evm.py's table whose endpoint is set:
-the right chain id, the shared contracts present, the intent route where `evmChains` says
-it is deployed, and its cash at the symbol and scale `evmChains` records. The market survey
+the right chain id, blocks as far apart as shared/evm.py says, the shared contracts present,
+the intent route where `evmChains` says it is deployed and nowhere else, and its cash at the
+symbol and scale `evmChains` records. The market survey
 and offchain sections are descriptive and are not checked. Set SOLANA_MAINNET_HTTPS and the
 Solana entries are checked too: the co-signer is still busy, every router FOMO uses
 is still an executable program, and both solvers are still paying out with memos.
@@ -189,14 +190,31 @@ for network, chain in CHAINS.items():
         continue
     here = Web3(Web3.HTTPProvider(url))
     check(f"{network}: endpoint is chain {chain.chain_id}", here.eth.chain_id == chain.chain_id == recorded["chainId"])
+    # The block time turns minutes into blocks for 07's lookback and sets how long 02 waits on
+    # a quiet socket. Chains change it: Base went from 2 s to 0.2 s on 2026-11-05. Read raw,
+    # because web3 refuses to parse a BNB Smart Chain header's oversized extraData.
+    number = int(here.provider.make_request("eth_blockNumber", [])["result"], 16)
+    stamps = [
+        int(here.provider.make_request("eth_getBlockByNumber", [hex(n), False])["result"]["timestamp"], 16)
+        for n in (number - 1000, number)
+    ]
+    measured = (stamps[1] - stamps[0]) / 1000
+    check(
+        f"{network}: blocks are {chain.block_seconds} s apart",
+        abs(measured - chain.block_seconds) <= chain.block_seconds / 4,
+        f"chain says {measured:.3f} s",
+    )
     for name, address in shared_contracts.items():
         size = len(here.eth.get_code(Web3.to_checksum_address(address)))
         check(f"{network}: {name} has code", size > 0, f"codesize={size}")
     # The intent route is deployed on some of these chains and not others, and a chain the
     # registry says has it is a chain whose listeners read its events.
+    # A chain where it appears unrecorded is one whose intent-route trades nobody reads.
+    size = len(here.eth.get_code(Web3.to_checksum_address(reg["intentLayer"]["intentRoute"]["address"])))
     if recorded.get("intentRoute"):
-        size = len(here.eth.get_code(Web3.to_checksum_address(reg["intentLayer"]["intentRoute"]["address"])))
         check(f"{network}: intent route has code", size > 0, f"codesize={size}")
+    else:
+        check(f"{network}: intent route is still absent", size == 0, f"codesize={size}")
     for cash in recorded["cash"]:
         token = here.eth.contract(address=Web3.to_checksum_address(cash["address"]), abi=erc20)
         live = (token.functions.symbol().call(), token.functions.decimals().call())

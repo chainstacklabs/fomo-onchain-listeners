@@ -80,7 +80,7 @@ carries the delegation or is a plain address whose intent id a FOMO payment on S
 |---|---|
 | Every EVM chain | the same delegation, and no paymaster on the depositor's or sender's operation; for a buy, the delegation, or the order id or intent id of a FOMO payment on Solana |
 | Solana | the co-signer that signs and pays for every FOMO transaction |
-| Relay's API | the `referrer` field on each request record; keyless only until 2026-11-24, when `/requests/v2` is sunset |
+| Relay's API | the `referrer` field on each request record; behind an `x-api-key` since `/requests/v2` was sunset on 2026-11-24 |
 | Relay's chain | none — solvers and assets are visible, the application behind an order is not |
 
 > [!WARNING]
