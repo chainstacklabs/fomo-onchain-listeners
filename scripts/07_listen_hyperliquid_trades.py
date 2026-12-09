@@ -1,0 +1,302 @@
+"""Listen to FOMO's perpetual futures on Hyperliquid: every fill a FOMO account takes part in.
+
+FOMO's perps are orders on Hyperliquid's own exchange, placed from the user's own account, which
+has the same address as their FOMO wallet on every EVM chain. Each order names FOMO's builder
+and pays it a fee, and the protocol refuses that fee unless the account has approved the
+builder first. The approval is the marker: an account that has approved FOMO's builder is a FOMO
+account, the way a wallet carrying FOMO's delegation is on an EVM chain.
+
+No stream says which builder an order came through. Hyperliquid's trades feed names both
+accounts in every fill and nothing else, its per-account feeds take ten accounts per connection,
+and its transaction feed is a sample. So this subscribes to the trades feed on every market
+there is, main venue and every third-party venue, and asks the node in
+`HYPERLIQUID_MAINNET_INFO` once per account it has not seen whether it approved FOMO's builder.
+Both sides of a fill are tested: a FOMO order can rest on the book and be filled as the maker.
+
+What is read and not printed is counted, never dropped quietly:
+
+- The trades each market replays when it is subscribed to, which happened before the run.
+- TWAP slices by FOMO accounts. The protocol places a slice itself, so it carries no
+  transaction and no builder, and FOMO places no TWAP orders: one is the account trading
+  elsewhere. A slice is the side that crossed; a FOMO order resting on the book that a slice
+  filled shares its hash of all zeros and is printed like any other.
+
+An approval says who the account is, not where each of its orders came from. Most FOMO accounts
+trade nowhere else, and a few also trade through other apps or their own code, sometimes in
+volume. So each FOMO account's last three days of fills are read from Hyperliquid's public API,
+the only place an account's fills are served, the moment the account is first seen, and an
+account that placed a fifth or more of its own orders without paying a builder has its rows
+printed with `?` beside the market. Its first rows wait for that read, up to `HOLD` seconds: an
+account trading elsewhere shows it in its very first fills. The reads share the public API's
+budget, so a run's first minutes, which meet hundreds of FOMO accounts at once, outrun it; a row
+printed before its account was read is counted. A liquidation is a FOMO account's position closed by
+the protocol rather than an order it placed, and the trades feed does not tell the two apart; it
+prints like any other fill.
+
+A "not FOMO" answer is asked again after an hour, because the account may sign up meanwhile; a
+market listed during the run is subscribed to when the list is next read, every ten minutes.
+The feed has no replay, so a run that loses its socket stops rather than resuming with a hole
+in it, and Hyperliquid's daily builder file is what fills one:
+maintenance/builder_fills.py reads it, and checks a recorded run against it.
+
+Emits PERP, defined in shared/feed.py, one row per FOMO side: the cash the account gave and the
+contract it got on a buy, the reverse on a sell, valued in the collateral the venue settles in.
+`where` is the fill's time in milliseconds and `key` is the transaction hash and the trade id.
+
+Reference: docs/08-perps.md.
+
+    uv run scripts/07_listen_hyperliquid_trades.py [seconds] [wallet ...]     default 120
+"""
+
+import asyncio
+import json
+import time
+
+import aiohttp
+import websockets
+from shared import cli, env
+from shared.feed import Trade
+from shared.hyperliquid import (
+    NO_TRANSACTION,
+    PING,
+    PING_FRAME,
+    PUBLIC_INFO,
+    SILENCE,
+    WEBSOCKET,
+    approval,
+    approves,
+    collateral,
+    listed,
+    placed_elsewhere,
+    sides,
+    subscription,
+)
+
+INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
+LOOKUPS = 8  # approval lookups in flight on the node at once
+RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked again
+REFRESH = 600  # seconds between reads of the market list
+CONFIRM = 30  # seconds every market has to confirm its subscription in
+HISTORY_DAYS = 3
+# The public API allows 1200 weight a minute per address. A read of fills costs 20 and one more
+# per 20 fills returned; this spends at most this much of the budget on them, leaving the rest.
+HISTORY_BUDGET = 900
+HOLD = 5  # seconds a new FOMO account's rows wait for its history before printing without it
+MIXED = 0.2  # the share of its own orders an account placed elsewhere before its rows carry a ?
+FAILURES = 20  # failed lookups in a row that mean the node is gone, not one odd account
+FRAME = 8 * 1024 * 1024
+
+
+def perp(trade, account, bought, unit, mixed):
+    """One side of a fill as a Trade: cash for contract on a buy, the reverse on a sell."""
+    contract = f"{trade['sz']} {trade['coin']}"
+    cash = f"{float(trade['sz']) * float(trade['px']):.6f} {unit}"
+    gave, got = (cash, contract) if bought else (contract, cash)
+    note = f"{trade['coin']} ?" if mixed else trade["coin"]
+    key = f"{trade['hash']}#{trade['tid']}"
+    return Trade("PERP", gave, got, account, "fomo", note, f"ms {trade['time']}", key)
+
+
+async def info(session, url, body):
+    """One info request. Raises on any failure: the callers decide what a failure means."""
+    async with session.post(url, json=body, timeout=aiohttp.ClientTimeout(total=30)) as response:
+        response.raise_for_status()
+        return await response.json()
+
+
+async def markets(session):
+    """{coin: collateral} for every market listed on every venue, read from the node."""
+    names = collateral(await info(session, INFO, {"type": "spotMeta"}))
+    venues = [venue["name"] for venue in await info(session, INFO, {"type": "perpDexs"}) if venue]
+    found = {}
+    for venue in [None, *venues]:
+        found |= listed(await info(session, INFO, {"type": "meta", **({"dex": venue} if venue else {})}), names)
+    return found
+
+
+async def approved_builders(session, account, cache):
+    """The builders `account` has approved, asked of the node and remembered in `cache`."""
+    builders = [builder.lower() for builder in await info(session, INFO, approval(account))]
+    cache[account] = (builders, time.time())
+    return builders
+
+
+async def history(session, account):
+    """The account's fills over the last HISTORY_DAYS, from the public API: up to 2000, oldest first."""
+    since = int((time.time() - HISTORY_DAYS * 86400) * 1000)
+    return await info(session, PUBLIC_INFO, {"type": "userFillsByTime", "user": account, "startTime": since})
+
+
+async def listen(deadline, watched, emit, counts):
+    """Decode this transport until `deadline`, calling `emit` with one Trade per FOMO side.
+
+    `watched` is a set of lower-case 0x accounts, empty for every FOMO account.
+    """
+    env.require("HYPERLIQUID_MAINNET_INFO")
+    cache, asking, broken = {}, {}, []
+    # One read of history per FOMO account, started when it is first seen: True when its rows
+    # carry a ?. `budget` is the weight left to spend on those reads and when it was counted.
+    verdicts, budget = {}, [HISTORY_BUDGET, time.time()]
+    gate = asyncio.Semaphore(LOOKUPS)
+    failures = 0
+
+    async with (
+        aiohttp.ClientSession() as session,
+        websockets.connect(WEBSOCKET, max_size=FRAME, ping_interval=None, close_timeout=1) as socket,
+    ):
+
+        async def lookup(account):
+            """Ask the node, once at a time per account. None when it did not answer."""
+            nonlocal failures
+            async with gate:
+                try:
+                    builders = await approved_builders(session, account, cache)
+                except Exception:
+                    failures += 1
+                    counts["approval lookups that failed"] += 1
+                    if failures >= FAILURES:
+                        broken.append(f"{FAILURES} approval lookups in a row failed on {cli.host(INFO)}")
+                    return None
+            failures = 0
+            if approves(builders) and account not in verdicts:
+                verdicts[account] = asyncio.ensure_future(judge(account))
+            return approves(builders)
+
+        async def is_fomo(account):
+            """True, False, or None when the node could not say."""
+            held = cache.get(account)
+            if held and (approves(held[0]) or time.time() - held[1] < RECHECK):
+                return approves(held[0])
+            if account not in asking:
+                asking[account] = asyncio.ensure_future(lookup(account))
+            try:
+                return await asking[account]
+            finally:
+                asking.pop(account, None)
+
+        async def spend(weight):
+            """Wait until the history budget, refilling at HISTORY_BUDGET a minute, covers `weight`."""
+            while True:
+                now = time.time()
+                budget[0] = min(HISTORY_BUDGET, budget[0] + (now - budget[1]) * HISTORY_BUDGET / 60)
+                budget[1] = now
+                if budget[0] >= weight:
+                    budget[0] -= weight
+                    return
+                await asyncio.sleep((weight - budget[0]) * 60 / HISTORY_BUDGET)
+
+        async def judge(account):
+            """Whether the account's rows carry a ?, from its recent fills."""
+            await spend(20)
+            try:
+                fills = await history(session, account)
+            except Exception:
+                counts["FOMO accounts whose history could not be read"] += 1
+                return False
+            budget[0] -= len(fills) / 20  # the part of the weight only the answer reveals
+            share = placed_elsewhere(fills)
+            if share is not None and share >= MIXED:
+                counts["FOMO accounts that also trade elsewhere, rows marked ?"] += 1
+                return True
+            return False
+
+        async def verdict(account):
+            """The account's ?, waiting up to HOLD seconds for its history. None if it is not in."""
+            pending = verdicts[account]
+            if not pending.done():
+                await asyncio.wait({pending}, timeout=HOLD)
+            return pending.result() if pending.done() else None
+
+        async def handle(trade, units):
+            pairs = sides(trade)
+            answers = await asyncio.gather(*(is_fomo(account) for account, _, _ in pairs))
+            for (account, bought, crossed), fomo in zip(pairs, answers, strict=True):
+                if fomo is None:
+                    counts["sides whose account could not be looked up"] += 1
+                    continue
+                if not fomo:
+                    continue
+                if crossed and trade["hash"] == NO_TRANSACTION:
+                    counts["TWAP slices by FOMO accounts, placed elsewhere"] += 1
+                    continue
+                if watched and account not in watched:
+                    continue
+                counts["FOMO sides"] += 1
+                mixed = await verdict(account)
+                if mixed is None:
+                    counts["FOMO sides printed before their account's history was read"] += 1
+                emit(perp(trade, account, bought, units.get(trade["coin"], "?"), mixed))
+
+        def finished(task):
+            # A decoding bug inside a task would otherwise vanish with the task, and the
+            # feed would carry on looking complete.
+            if not task.cancelled() and task.exception():
+                broken.append(f"a trade could not be handled: {task.exception()!r}")
+
+        async def subscribe(coins):
+            for coin in coins:
+                await socket.send(subscription("trades", coin=coin))
+
+        units = await markets(session)
+        unconfirmed = set(units)
+        await subscribe(units)
+        # The run starts when it can hear: what traded before the subscriptions went out is
+        # only partly in a market's replay, so it is history, not part of the run.
+        started = time.time() * 1000
+        opened = heard = pinged = refreshed = time.time()
+        tasks = set()
+
+        try:
+            while time.time() < deadline:
+                if broken:
+                    raise RuntimeError(broken[0])
+                if unconfirmed and time.time() - opened > CONFIRM:
+                    first = ", ".join(sorted(unconfirmed)[:3])
+                    raise RuntimeError(f"{len(unconfirmed)} markets never confirmed their subscription, {first}")
+                if time.time() - pinged > PING:
+                    await socket.send(PING_FRAME)
+                    pinged = time.time()
+                if time.time() - refreshed > REFRESH:
+                    latest = await markets(session)
+                    added = set(latest) - set(units)
+                    counts["markets listed during the run"] += len(added)
+                    units |= latest
+                    unconfirmed |= added
+                    opened = refreshed = time.time()
+                    await subscribe(added)
+                try:
+                    raw = await asyncio.wait_for(socket.recv(), timeout=max(0.1, min(deadline - time.time(), PING)))
+                except TimeoutError:
+                    if time.time() - heard > SILENCE:
+                        raise RuntimeError(f"Hyperliquid sent nothing for {SILENCE} s, not even a pong") from None
+                    continue
+                heard = time.time()
+                message = json.loads(raw)
+                channel = message.get("channel")
+                if channel == "subscriptionResponse":
+                    unconfirmed.discard(message["data"]["subscription"].get("coin"))
+                    continue
+                if channel == "error":
+                    raise RuntimeError(f"Hyperliquid refused a request: {message.get('data')}")
+                if channel != "trades":
+                    continue
+                for trade in message["data"]:
+                    if trade["time"] < started:
+                        counts["trades replayed on subscribe, before the run"] += 1
+                        continue
+                    counts["trades on every market"] += 1
+                    task = asyncio.ensure_future(handle(trade, units))
+                    tasks.add(task)
+                    task.add_done_callback(tasks.discard)
+                    task.add_done_callback(finished)
+            if tasks:
+                await asyncio.wait(tasks, timeout=30)
+            if broken:
+                raise RuntimeError(broken[0])
+        finally:
+            for pending in verdicts.values():
+                pending.cancel()
+
+
+if __name__ == "__main__":
+    cli.run("perps-ws", listen, f"approvals looked up on {cli.host(INFO or '')}, one per new account")

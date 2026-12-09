@@ -950,5 +950,46 @@
       "intentRoute": true,
       "verifiedAt": "2026-11-09"
     }
+  },
+  "hyperliquid": {
+    "_what": "FOMO's perpetual futures, which trade on HyperCore, Hyperliquid's exchange layer. An account there has the user's EVM wallet address. Read by 07 and 08; docs/08-perps.md explains each entry.",
+    "builder": {
+      "address": "0x2a2b6b093a9813fbd8cddae800c3d17d46460d17",
+      "what": "FOMO's builder. Every order the app places names it, and an account must approve it before the fee can be charged. THE marker on this chain: approvedBuilders(account) includes it.",
+      "feeTenthsBp": 50,
+      "feeNote": "The standard fee, 0.05%, set per account in each order. On 2026-12-03 5306 accounts paid it on 84.8% of the volume; about a hundred of the largest traders paid less, between 0 and 3.5 bps, most of them 1 bp (12.6% of the volume).",
+      "approvalCap": 100,
+      "subBuilderShare": "Up to 5 sub-builders per order, share in units of 0.001% of the builder fee. FOMO's orders name one at 40000, 40%, a different FOMO account from one order to the next, or none.",
+      "feeExit": "Rewards are claimed in USDC and sent to 0x2000000000000000000000000000000000000000, USDC's bridge to HyperEVM.",
+      "verifiedAt": "2026-12-09"
+    },
+    "referrer": {
+      "address": "0xa795fc881ce2df819bb2e50b1e915aa8e5b862ef",
+      "code": "TRYFOMO",
+      "what": "FOMO's Hyperliquid referral code. Every account seen approving the builder was referred under it. referral(address) lists the referred accounts, up to 5000 with volume and join time, and their total in nReferrals.",
+      "verifiedAt": "2026-12-09"
+    },
+    "relaySolver": {
+      "address": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
+      "what": "Relay's solver on Hyperliquid, the same address as intentLayer.solverTreasury. A deposit is its USDC send to the user's account. Serves every application Relay settles.",
+      "verifiedAt": "2026-12-09"
+    },
+    "relayCollector": {
+      "address": "0x66cf0aace1b4e562593bec10ec7868fba9932224",
+      "what": "Relay's collector on Hyperliquid. A withdrawal is the user's USDC send here; it passes the cash to relaySolver in batches with internalTransfer. Serves every application Relay settles.",
+      "verifiedAt": "2026-12-09"
+    },
+    "api": {
+      "websocket": "wss://api.hyperliquid.xyz/ws",
+      "info": "https://api.hyperliquid.xyz/info",
+      "builderFills": "https://stats-data.hyperliquid.xyz/Mainnet/builder_fills/<builder, lower case>/<YYYYMMDD>.csv.lz4",
+      "node": "An info node, HYPERLIQUID_MAINNET_INFO, answers meta, perpDexs, spotMeta, approvedBuilders, maxBuilderFee, userRole and clearinghouseState, and not userFills, userFillsByTime, userNonFundingLedgerUpdates, referral or recentTrades (422 on Chainstack, 2026-12-09). It serves no HyperCore stream.",
+      "limits": "Per IP: 10 WebSocket connections, 1000 subscriptions, 10 distinct users across per-user subscriptions; 1200 REST weight a minute, 20 for most info requests, 40 for explorer requests."
+    },
+    "deadEnds": [
+      "explorerTxs on wss://rpc.hyperliquid.xyz/ws delivers one transaction per block: a sample, not the chain.",
+      "blockDetails on rpc.hyperliquid.xyz/explorer costs 40 weight, and Hyperliquid makes about 15 blocks a second against a budget of 30 a minute.",
+      "userFills and userEvents carry the builder fee but take 10 accounts per connection."
+    ]
   }
 }

@@ -9,6 +9,7 @@
 | [05 — Crossing chains](05-crossing.md) | The two routes FOMO crosses by: Relay — order lifecycle, solvers, settlement chain, public APIs — and the intent route — its contract, relayer, solver and events |
 | [06 — The recorded feed](06-dataset.md) | The JSONL every listener writes: the fields, the units, how the two legs of a trade join, and how to total the volume per chain |
 | [07 — Address book](07-addresses.md) | Every address, per chain and per layer |
+| [08 — Perpetual futures](08-perps.md) | FOMO's perps on Hyperliquid: the builder code that marks them, the fee, the margin moving in and out through Relay, and how to hear every fill live |
 
 Working listeners are in [`../scripts/`](../scripts/); addresses and event topics in
 machine-readable form are in

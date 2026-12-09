@@ -17,7 +17,11 @@ the intent route where `evmChains` says it is deployed and nowhere else, and its
 symbol and scale `evmChains` records. The market survey
 and offchain sections are descriptive and are not checked. Set SOLANA_MAINNET_HTTPS and the
 Solana entries are checked too: the co-signer is still busy, every router FOMO uses
-is still an executable program, and both solvers are still paying out with memos.
+is still an executable program, and both solvers are still paying out with memos. Set
+HYPERLIQUID_MAINNET_INFO and so are Hyperliquid's: the referral code still belongs to FOMO's
+referrer, the accounts it referred most still approve the builder at the recorded cap, an order
+of theirs still names the builder at a fee inside that cap, the builder is still being paid, and
+Relay's solver and collector still move cash in and out.
 
 A failure means the registry is stale, not that the chain is broken. Fix the file, using
 event_inventory.py to find what replaced the missing piece.
@@ -32,6 +36,7 @@ Reference: docs/07-addresses.md.
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import requests
@@ -43,12 +48,27 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from shared import env
 from shared.evm import CHAINS, DEPOSITORY, ENTRYPOINT, EXECUTORS, FOMO_CODE, FOMO_IMPLEMENTATION, ROUTERS
+from shared.hyperliquid import (
+    APPROVAL_CAP,
+    FEE_TENTHS_BP,
+    FOMO_BUILDER,
+    NO_TRANSACTION,
+    PUBLIC_INFO,
+    REFERRAL_CODE,
+    REFERRER,
+    RELAY_COLLECTOR,
+    RELAY_SOLVER,
+    approval,
+    collateral,
+    listed,
+)
 from shared.solana import MEMO_PROGRAMS, TX_VERSION
 
 w3 = Web3(Web3.HTTPProvider(env.endpoint("ROBINHOOD_MAINNET_HTTPS")))
 # Read up front, so a missing variable stops the run before it prints half a report.
 KNOWN_FOMO = env.endpoint("KNOWN_FOMO_WALLET")
 SOLANA = env.optional("SOLANA_MAINNET_HTTPS")
+HYPERLIQUID = env.optional("HYPERLIQUID_MAINNET_INFO")
 reg = json.loads((Path(__file__).parent / "registry.json").read_text())
 
 ok = bad = 0
@@ -288,6 +308,86 @@ else:
         f"{memos} of the last 12 carried one — re-verify the address",
     )
     check("shared/solana.py reads the intent memo program", intent["memoProgram"] in MEMO_PROGRAMS)
+
+print("\n-- Hyperliquid --")
+if not HYPERLIQUID:
+    print("  SKIP  set HYPERLIQUID_MAINNET_INFO to check the Hyperliquid entries")
+else:
+
+    def hl(url, body):
+        response = requests.post(url, json=body, timeout=30)
+        response.raise_for_status()
+        return response.json()
+
+    entry = reg["hyperliquid"]
+    check(
+        "shared/hyperliquid.py carries the registry's builder, fee, referrer and Relay accounts",
+        (
+            entry["builder"]["address"],
+            entry["builder"]["feeTenthsBp"],
+            entry["builder"]["approvalCap"],
+            entry["referrer"]["address"],
+            entry["referrer"]["code"],
+            entry["relaySolver"]["address"],
+            entry["relayCollector"]["address"],
+        )
+        == (FOMO_BUILDER, FEE_TENTHS_BP, APPROVAL_CAP, REFERRER, REFERRAL_CODE, RELAY_SOLVER, RELAY_COLLECTOR),
+    )
+    # The referral list is the one public roster of FOMO's accounts, so it is where a known
+    # FOMO account comes from: its first entries are the accounts it referred that trade most.
+    referred = (hl(PUBLIC_INFO, {"type": "referral", "user": REFERRER}).get("referrerState") or {}).get("data") or {}
+    code = referred.get("code")
+    check(f"the referrer still owns code {REFERRAL_CODE}", code == REFERRAL_CODE, f"{code}")
+    accounts = [state["user"] for state in referred.get("referralStates", [])[:5]]
+    approving = [
+        account for account in accounts if FOMO_BUILDER in [b.lower() for b in hl(HYPERLIQUID, approval(account))]
+    ]
+    check(
+        "the accounts it referred most approve FOMO's builder, read on the info node",
+        len(approving) >= 4,
+        f"{len(approving)} of {len(accounts)} — the builder may have moved",
+    )
+    caps = {hl(HYPERLIQUID, {"type": "maxBuilderFee", "user": a, "builder": FOMO_BUILDER}) for a in approving}
+    check(f"and approved a cap of {APPROVAL_CAP}", caps == {APPROVAL_CAP}, f"caps {sorted(caps)}")
+    # The fee lives in the order itself, which only the explorer serves. A resting order's
+    # fill carries the hash of the order that crossed it, somebody else's, so only a fill
+    # the account crossed with leads back to its own order. FOMO sets the fee per account:
+    # most pay the standard rate and its largest traders less, so the test is the cap.
+    fees = set()
+    for account in approving[:3]:
+        fills = hl(PUBLIC_INFO, {"type": "userFills", "user": account})
+        own = (f for f in fills if "builderFee" in f and f["crossed"] and f["hash"] != NO_TRANSACTION)
+        fill = next(own, None)
+        if fill:
+            order = hl("https://rpc.hyperliquid.xyz/explorer", {"type": "txDetails", "hash": fill["hash"]})
+            named = order.get("tx", {}).get("action", {}).get("builder") or {}
+            fees.add((named.get("b", "").lower(), named.get("f")))
+    check(
+        f"recent FOMO orders name the builder at a fee inside the cap of {APPROVAL_CAP}",
+        bool(fees) and all(b == FOMO_BUILDER and 0 <= f <= APPROVAL_CAP for b, f in fees),
+        f"{fees or 'no recent order to read'}",
+    )
+    paid = float(hl(PUBLIC_INFO, {"type": "referral", "user": FOMO_BUILDER}).get("builderRewards") or 0)
+    check("the builder is still being paid", paid > 0, f"builderRewards {paid}")
+    since = int((time.time() - 3600) * 1000)
+    solver = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_SOLVER, "startTime": since})
+    deposits = sum(x["delta"].get("type") == "send" and x["delta"].get("user") == RELAY_SOLVER for x in solver)
+    check("Relay's solver sent deposits in the last hour", deposits > 0, f"{deposits} — re-verify the address")
+    collector = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_COLLECTOR, "startTime": since})
+    taken = sum(x["delta"].get("destination") == RELAY_COLLECTOR for x in collector)
+    passed = sum(x["delta"].get("destination") == RELAY_SOLVER for x in collector)
+    check(
+        "Relay's collector took withdrawals and passed them to the solver in the last hour",
+        taken > 0 and passed > 0,
+        f"{taken} in, {passed} on to the solver",
+    )
+    names = collateral(hl(HYPERLIQUID, {"type": "spotMeta"}))
+    venues = [v["name"] for v in hl(HYPERLIQUID, {"type": "perpDexs"}) if v]
+    units = {}
+    for venue in [None, *venues]:
+        units |= listed(hl(HYPERLIQUID, {"type": "meta", **({"dex": venue} if venue else {})}), names)
+    unnamed = sorted(coin for coin, unit in units.items() if unit == "?")
+    check(f"every one of {len(units)} markets names its collateral", not unnamed, f"{unnamed[:5]}")
 
 print(f"\n{ok} passed, {bad} failed")
 raise SystemExit(1 if bad else 0)

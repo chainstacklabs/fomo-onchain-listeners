@@ -6,7 +6,9 @@ listener per chain, side by side, and prints them as a single stream. The EVM ch
 the rows of shared/evm.py's `CHAINS`.
 
 Every kind reaches this feed — BUY, SELL and PAY off each EVM chain, SWAP, PAY, IN, OUT and
-OTHER off Solana, and FILL off the payout solvers. shared/feed.py defines what each one means.
+OTHER off Solana, FILL off the payout solvers, and PERP, IN and OUT off Hyperliquid, where
+FOMO's perpetual futures trade and the margin behind them arrives and leaves through Relay.
+shared/feed.py defines what each one means.
 
 Every chain runs in one process, so the halves of a cross-chain buy can be put back
 together. FOMO crosses by two routes, and each writes one id on both chains: Relay's order
@@ -49,15 +51,24 @@ one off by name. Each takes the same three, shown here for Robinhood Chain:
   payouts-grpc    the same solvers over Yellowstone gRPC; needs Geyser
   payouts-off     leave the payouts out; a sell then ends where it left its chain
 
+Hyperliquid has two subjects and one pipe each, its own WebSocket being the only stream
+there is. Both look up the accounts they hear on the info node in HYPERLIQUID_MAINNET_INFO:
+
+  perps-ws        every market's trades, FOMO accounts' sides only          [default]
+  perps-off       leave the perps out
+  margin-ws       Relay's solver and collector, FOMO deposits and withdrawals [default]
+  margin-off      leave the margin out
+
 FOMO is one tenant of Relay's contracts on every EVM chain, so rows from there are the
 wallets carrying FOMO's delegation, plus the deliveries whose order FOMO paid for on
 Solana; the intent route's trades are held to the same test. Solana has no such marker,
-and everything reached through FOMO's co-signer is FOMO's. Wallet arguments filter by
-user: a 0x address filters every EVM chain, because a FOMO wallet has the same address on
-all of them, and a base58 one filters Solana. A chain given no wallet keeps streaming every
+and everything reached through FOMO's co-signer is FOMO's. On Hyperliquid an account is
+FOMO's when it has approved FOMO's builder. Wallet arguments filter by user: a 0x address
+filters every EVM chain and Hyperliquid, because a FOMO wallet has the same address on all
+of them, and a base58 one filters Solana. A chain given no wallet keeps streaming every
 FOMO trade. One user is two addresses, so watching a person means passing both.
 
-This decodes nothing itself. It imports `listen()` from 01 through 06, so a
+This decodes nothing itself. It imports `listen()` from 01 through 08, so a
 decoding rule lives in exactly one place; maintenance/compare_listeners.py is the only other
 script that imports one. Rows are laid out for the eye; every field in full goes to
 `scripts/runs/00_listen_fomo-<time>.jsonl`, one JSON object per trade.
@@ -81,14 +92,14 @@ from shared.transports import TRANSPORTS
 sys.path.insert(0, str(Path(__file__).parent))
 
 JOIN_WINDOW = 600  # seconds a payment waits for its fill before it is forgotten
-OFF = (*(f"{network}-off" for network in CHAINS), "sol-off", "payouts-off")
-SLOTS = (*(f"{network}-" for network in CHAINS), "sol-", "payouts")
+OFF = (*(f"{network}-off" for network in CHAINS), "sol-off", "payouts-off", "perps-off", "margin-off")
+SLOTS = (*(f"{network}-" for network in CHAINS), "sol-", "payouts", "perps-", "margin-")
 
 
 def choose(argv):
     """(seconds, one transport per slot, wallets).
 
-    The slots are every EVM chain, then Solana, then the payouts, each holding a
+    The slots are every EVM chain, then Solana, the payouts, the perps and the margin, each holding a
     transport name or its `-off`. The defaults are fixed rather than chosen from what
     `.env` happens to hold, and they are the transports an ordinary endpoint serves. A
     transport whose endpoint is missing is an error worth reading, not a reason to
@@ -121,18 +132,18 @@ def choose(argv):
             wallets.append(arg)
 
     defaults = {**{f"{network}-": f"{network}-logs" for network in CHAINS}, "sol-": "sol-blocks"}
-    defaults["payouts"] = "payouts-blocks"
+    defaults |= {"payouts": "payouts-blocks", "perps-": "perps-ws", "margin-": "margin-ws"}
     slots = [next((c for c in chosen if c.startswith(slot)), default) for slot, default in defaults.items()]
     return seconds, slots, wallets
 
 
 async def main():
     seconds, slots, wallets = choose(sys.argv[1:])
-    *evm, solana, payouts = slots
+    *evm, solana, payouts, perps, margin = slots
     for name in slots:
         if name in TRANSPORTS and (why := transports.unconfigured(name)):
             sys.exit(f"{name} {why}")
-    if all(name.endswith("-off") for name in [*evm, solana]):
+    if all(name.endswith("-off") for name in [*evm, solana, perps]):
         sys.exit("nothing to listen to: every chain is off")
 
     # A FOMO wallet has one address on every EVM chain, so a 0x address filters all of
@@ -140,6 +151,7 @@ async def main():
     evm_wallets = {w.lower() for w in wallets if w.startswith("0x")}
     watched = {chain.code: evm_wallets for chain in CHAINS.values()}
     watched["SOL"] = {w for w in wallets if not w.startswith("0x")}
+    watched["HL"] = evm_wallets
     picked = [name for name in slots if name in TRANSPORTS]
     tally = {name: Counter() for name in picked}
 
@@ -152,6 +164,10 @@ async def main():
         print(f"{'sol-off':<15} Solana is off, so payments and Solana-native swaps are invisible")
     if payouts == "payouts-off":
         print(f"{'payouts-off':<15} payouts are off, so a sell ends where it left its chain")
+    if perps == "perps-off":
+        print(f"{'perps-off':<15} perps are off, so FOMO's trades on Hyperliquid go unseen")
+    if margin == "margin-off":
+        print(f"{'margin-off':<15} margin is off, so cash into and out of Hyperliquid goes unseen")
     # A wallet filters the chains its address belongs to and no other. A user's EVM
     # address and their Solana address are unrelated, so passing one leaves the other
     # side streaming every FOMO trade — which reads as a filter that did nothing. Print
@@ -161,7 +177,7 @@ async def main():
         held = len(watched[name])
         print(f"  {name:<5}{f'filtering {held} wallet(s)' if held else 'every FOMO wallet'}")
     print()
-    show, done = feed.start("00_listen_fomo", *(c.code for c in CHAINS.values()), "SOL")
+    show, done = feed.start("00_listen_fomo", *(c.code for c in CHAINS.values()), "SOL", "HL")
 
     # A Solana payment names the order it pays for; the fill on the EVM chain ends its
     # calldata with the same id. Holding payments briefly lets the two halves be printed

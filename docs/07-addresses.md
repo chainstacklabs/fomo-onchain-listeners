@@ -119,6 +119,19 @@ chain carries a decimals mismatch across the pair. Read `decimals()` per address
 | `proVF4pMXVaYqmy4NjniPh4pqKNfMmsihgd4wdkCX3u` | a third router, unnamed, its IDL published onchain |
 | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | USDC — the cash balance |
 
+## Hyperliquid
+
+An account on Hyperliquid has the user's EVM wallet address. [`08-perps.md`](08-perps.md) explains
+each entry.
+
+| Address | What |
+|---|---|
+| `0x2a2b6b093a9813fbd8cddae800c3d17d46460d17` | FOMO's builder — every FOMO order names it and pays it a fee. An account that has approved it is a FOMO account. The marker on this chain |
+| `0xa795fc881ce2df819bb2e50b1e915aa8e5b862ef` | FOMO's referrer, owner of the referral code `TRYFOMO` |
+| `0xf70da97812cb96acdf810712aa562db8dfa3dbef` | Relay's solver — sends each deposit to the user's account. The same address as its treasury on the EVM chains, and shared with every application Relay settles |
+| `0x66cf0aace1b4e562593bec10ec7868fba9932224` | Relay's collector — receives each withdrawal and passes it on to the solver in batches. Shared the same way |
+| `0x2000000000000000000000000000000000000000` | USDC's bridge to HyperEVM, where the builder's claimed fees go |
+
 ## Relay Chain
 
 Chain id 537713, RPC `https://rpc.chain.relay.link` and `wss://rpc.chain.relay.link/`, explorer
@@ -139,6 +152,8 @@ Chain id 537713, RPC `https://rpc.chain.relay.link` and `wss://rpc.chain.relay.l
 | `api.relay.link`, `ws.relay.link` | Relay's own API, where the two legs of a trade are tied together |
 | `auth.privy.io` | key custody: one EVM key, the same address on every EVM chain, and one Solana key |
 | `mainnet.hudson.jito.wtf` | where Solana transactions are submitted |
+| `api.hyperliquid.xyz` | Hyperliquid's own API: the only HyperCore streams, and every account's fills and ledger |
+| `stats-data.hyperliquid.xyz` | Hyperliquid's daily file of every fill that paid a builder |
 
 > [!NOTE]
 > Relay's API needs a key: `/requests/v2`, which answered without one, was sunset on 2026-11-24
@@ -158,7 +173,10 @@ made by wallets carrying FOMO's delegation over about 20 minutes on 2026-11-09, 
 The intent route's addresses — the contract's code and implementation on each chain, the relayers,
 the routers named in fills, the creator in each creation transaction — were read the same day. The cash on each chain was read off the deposits made by wallets
 carrying FOMO's delegation on 2026-10-30, and the paymaster `0x8888888888…` was tied to fun.xyz and
-tria by the `referrer` on the Relay records of the deposits it sponsored.
+tria by the `referrer` on the Relay records of the deposits it sponsored. Hyperliquid's addresses
+were read on 2026-12-09 off approvals, orders, referral records and ledgers, as
+[`08-perps.md`](08-perps.md) sets out, and `verify_registry.py` re-checks them whenever
+`HYPERLIQUID_MAINNET_INFO` is set.
 
 From FOMO's app. The offchain hosts — iOS v1.87.1, captured 2026-08-31. Relay's sunset date and
 successor are the headers `api.relay.link` returned on 2026-11-01; `/requests/v2` answered 404

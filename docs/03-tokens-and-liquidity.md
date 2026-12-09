@@ -3,8 +3,8 @@
 FOMO runs no launchpad and issues no tokens. Its catalog is aggregated from third-party data
 providers, ranked on its own servers, and gated per token — none of which leaves a trace on any
 chain. What it trades against is ordinary liquidity, sitting on the same venues as everything else.
-Spot only: the catalog also lists Hyperliquid perpetuals, on a separate execution path this
-repository does not cover.
+This document is about the spot tokens; the Hyperliquid perpetuals in the catalog trade on a path of
+their own, in [`08-perps.md`](08-perps.md).
 
 ## Where the catalog comes from
 
