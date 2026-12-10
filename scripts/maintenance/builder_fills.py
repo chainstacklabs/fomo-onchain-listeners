@@ -152,8 +152,11 @@ def check(path, wallets):
     rows = [r for r in rows if r.get("chain") == "HL" and r["kind"] == "PERP"]
     if not rows:
         sys.exit(f"no PERP rows in {path}")
+    # The run began when its feed did. Where it stopped hearing is not recorded, and a row can
+    # print after that, so the window ends at the last fill a row names: a quiet tail after it
+    # goes unchecked rather than reported as missed.
     began = datetime.fromisoformat(rows[0]["at"]).timestamp() - rows[0]["t"]
-    ended = datetime.fromisoformat(rows[-1]["at"]).timestamp()
+    ended = max(int(row["where"].removeprefix("ms ")) for row in rows) / 1000
     first, last = (datetime.fromtimestamp(t, UTC).date() for t in (began, ended))
     days = [f"{first + timedelta(days=n):%Y%m%d}" for n in range((last - first).days + 1)]
     published = {}

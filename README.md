@@ -18,8 +18,9 @@
 
 FOMO is a cross-chain social trading app. It trades on Solana, on the EVM chains Robinhood Chain,
 BNB Smart Chain, Base, Ethereum, Monad and Elysium, and in perpetual futures on Hyperliquid. This
-repository maps how it works onchain and ships listeners that print every FOMO trade as it happens.
-The reference is in [`docs/`](docs/README.md).
+repository maps how it works onchain and ships listeners that print FOMO's trades as they happen,
+counting whatever they could not read rather than dropping it. The reference is in
+[`docs/`](docs/README.md).
 
 ## Quickstart
 
@@ -27,13 +28,13 @@ Needs [uv](https://docs.astral.sh/uv/) and endpoints for the chains you listen t
 
 ```bash
 uv sync
-cp .env.example .env    # a WSS and an HTTPS endpoint per chain, HYPERLIQUID_MAINNET_INFO
+cp .env.example .env    # then fill in the endpoints: WSS and HTTPS per chain, HYPERLIQUID_MAINNET_INFO
 uv run scripts/00_listen_fomo.py 60
 ```
 
 Every chain is on by default; a missing endpoint stops the run and names the variable. Turn a chain
 off by name, or follow one person by their addresses. A `0x` address filters every EVM chain and
-Hyperliquid, a base58 one filters Solana:
+Hyperliquid, a base58 one filters Solana; pass only one and the other side still prints everyone:
 
 ```bash
 uv run scripts/00_listen_fomo.py 60 eth-off monad-off
@@ -112,7 +113,8 @@ uv run scripts/00_listen_fomo.py 60 rh-off bsc-off base-off eth-off monad-off el
 ```
 
 Which pipe is better depends on your endpoint. `compare_listeners.py` runs them side by side and
-reports coverage and lag per chain (Hyperliquid and payouts have no pair to compare):
+reports coverage and lag per chain. It leaves out Hyperliquid, which has one pipe, and the payouts,
+whose rows a per-chain comparison would charge to the wrong Solana subject:
 
 ```bash
 uv run scripts/maintenance/compare_listeners.py 120 bsc-logs bsc-blocks

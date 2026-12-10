@@ -88,10 +88,11 @@ def recorded(hours):
 
     Two runs can overlap, and a trade seen by both is one trade. `key` identifies a trade on
     its chain rather than in a run — a signature on Solana, a transaction and log index on
-    an EVM chain — so `(chain, key)` is what a duplicate shares.
+    an EVM chain — so `(chain, key)` is what a duplicate shares. A perps fill one run marked
+    `?`, because it had not read the account yet, and another printed clean is kept clean.
     """
     since = datetime.now(UTC) - timedelta(hours=hours)
-    rows, seen, files = [], set(), 0
+    rows, seen, files = [], {}, 0
 
     for path in sorted(RUNS.glob("00_listen_fomo-*.jsonl")):
         used = False
@@ -108,8 +109,13 @@ def recorded(hours):
             # the fill's one key, so there the account is part of what a duplicate shares.
             fingerprint = (row.get("chain"), row.get("key"), row.get("who") if row.get("kind") == "PERP" else None)
             if fingerprint in seen:
+                kept = rows[seen[fingerprint]]
+                marked = [r.get("kind") == "PERP" and r.get("note", "").endswith("?") for r in (kept, row)]
+                if marked == [True, False]:
+                    rows[seen[fingerprint]] = row
+                    used = True
                 continue
-            seen.add(fingerprint)
+            seen[fingerprint] = len(rows)
             rows.append(row)
             used = True
         files += used

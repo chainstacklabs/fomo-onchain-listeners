@@ -172,7 +172,8 @@ Given days, it totals each one; given `check` and a recording, it holds the reco
 the file in both directions. A row the file does not hold is a liquidation or a trade placed
 elsewhere; a fill the file holds and the run never printed is a hole in the recording. A run started
 with wallets is checked with the same wallets after the recording. The first 30 seconds of a run,
-spent reading the market list and subscribing, are not held against it.
+spent reading the market list and subscribing, are not held against it, and the check ends at the
+last fill a row names, since the recording does not say when the run stopped hearing.
 
 | Day | Notional | Builder fees | Accounts | The largest account |
 |---|---|---|---|---|

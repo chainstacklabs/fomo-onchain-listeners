@@ -90,10 +90,13 @@ REFRESH = 600  # seconds between reads of the market list
 CONFIRM = 30  # seconds every market has to confirm its subscription in
 HISTORY_DAYS = 3
 PAGE = 2000  # fills the public API returns per read at most
-PAGES = 5  # reads per account at most: it serves an account's latest 10,000 fills and no more
+LATEST = 10_000  # the most of an account's fills the public API serves, the latest ones
 # The public API allows 1200 weight a minute per address. A read of fills costs 20 and one more
-# per 20 fills returned; this spends at most this much of the budget on them, leaving the rest.
-HISTORY_BUDGET = 900
+# per 20 fills returned. The reads draw on a budget that refills at HISTORY_RATE a minute and
+# holds HISTORY_BURST at most, so no minute spends more than the two together, which leaves
+# room under the limit for anything else this address asks of the public API.
+HISTORY_RATE = 800
+HISTORY_BURST = 300
 PAGE_COST = 20 + PAGE // 20  # reserved before a read, the unused part given back after it
 RETRY = 60  # seconds before a history read that failed is tried again
 HOLD = 5  # seconds a new FOMO account's rows wait for its history before printing without it
@@ -149,7 +152,7 @@ async def listen(deadline, watched, emit, counts):
     # One read of history per FOMO account, started when it is first seen: True when its rows
     # carry a ?, None when it could not be read. `unread` is when each failed read failed.
     # `budget` is the weight left to spend on those reads and when it was counted.
-    verdicts, unread, budget = {}, {}, [HISTORY_BUDGET, time.time()]
+    verdicts, unread, budget = {}, {}, [HISTORY_BURST, time.time()]
     gate = asyncio.Semaphore(LOOKUPS)
     failures = 0
 
@@ -188,15 +191,15 @@ async def listen(deadline, watched, emit, counts):
                 asking.pop(account, None)
 
         async def spend(weight):
-            """Wait until the history budget, refilling at HISTORY_BUDGET a minute, covers `weight`."""
+            """Wait until the history budget, refilling at HISTORY_RATE a minute, covers `weight`."""
             while True:
                 now = time.time()
-                budget[0] = min(HISTORY_BUDGET, budget[0] + (now - budget[1]) * HISTORY_BUDGET / 60)
+                budget[0] = min(HISTORY_BURST, budget[0] + (now - budget[1]) * HISTORY_RATE / 60)
                 budget[1] = now
                 if budget[0] >= weight:
                     budget[0] -= weight
                     return
-                await asyncio.sleep((weight - budget[0]) * 60 / HISTORY_BUDGET)
+                await asyncio.sleep((weight - budget[0]) * 60 / HISTORY_RATE)
 
         async def read_history(account):
             """The account's fills over the last HISTORY_DAYS, a page at a time. Raises on a failed read.
@@ -205,15 +208,17 @@ async def listen(deadline, watched, emit, counts):
             use. A failed read keeps its reservation: failures here are mostly the API pushing back.
             """
             since, fills, seen = int((time.time() - HISTORY_DAYS * 86400) * 1000), [], set()
-            for _ in range(PAGES):
+            while len(fills) < LATEST:
                 await spend(PAGE_COST)
                 page = await history_page(session, account, since)
                 budget[0] += PAGE_COST - 20 - len(page) // 20
                 new = [fill for fill in page if fill["tid"] not in seen]
                 seen |= {fill["tid"] for fill in new}
                 fills += new
-                if len(page) < PAGE or not new:
+                if len(page) < PAGE:
                     break
+                if not new:
+                    raise RuntimeError(f"{PAGE} fills in one millisecond, the history cannot be paged past them")
                 # The next page starts at the last fill's millisecond, which may hold more of
                 # them than this page did; the ones already read are skipped by trade id.
                 since = page[-1]["time"]
