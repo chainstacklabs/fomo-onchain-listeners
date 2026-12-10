@@ -199,7 +199,9 @@ def check(path, wallets):
             paid[k] -= 1
             missed.append(fill)
 
-    print(f"{path}\n{len(rows)} PERP rows against {', '.join(days)}, window {int(ended - began - STARTUP - 5)} s")
+    checked = int(ended - began - STARTUP - 5)
+    span = f"window {checked} s" if checked > 0 else "window empty: the run is shorter than its allowances"
+    print(f"{path}\n{len(rows)} PERP rows against {', '.join(days)}, {span}")
     for label, n in confirmed.most_common():
         print(f"  {n:>6}  {label}")
     volume = sum(notional(f) for _, f in window)

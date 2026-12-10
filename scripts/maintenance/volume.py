@@ -112,7 +112,9 @@ def recorded(hours):
                 kept = rows[seen[fingerprint]]
                 marked = [r.get("kind") == "PERP" and r.get("note", "").endswith("?") for r in (kept, row)]
                 if marked == [True, False]:
-                    rows[seen[fingerprint]] = row
+                    # The clean copy's content, the kept copy's place in its run, so the
+                    # run's span, which covered() reads, does not move.
+                    rows[seen[fingerprint]] = {**row, **{k: kept[k] for k in ("run", "at", "t") if k in kept}}
                     used = True
                 continue
             seen[fingerprint] = len(rows)

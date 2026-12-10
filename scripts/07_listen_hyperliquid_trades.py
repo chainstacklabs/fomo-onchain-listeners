@@ -57,6 +57,7 @@ Reference: docs/08-perps.md.
 import asyncio
 import json
 import time
+from collections import deque
 
 import aiohttp
 import websockets
@@ -92,11 +93,9 @@ HISTORY_DAYS = 3
 PAGE = 2000  # fills the public API returns per read at most
 LATEST = 10_000  # the most of an account's fills the public API serves, the latest ones
 # The public API allows 1200 weight a minute per address. A read of fills costs 20 and one more
-# per 20 fills returned. The reads draw on a budget that refills at HISTORY_RATE a minute and
-# holds HISTORY_BURST at most, so no minute spends more than the two together, which leaves
+# per 20 fills returned. No 60 seconds of reads spend more than HISTORY_BUDGET, which leaves
 # room under the limit for anything else this address asks of the public API.
-HISTORY_RATE = 800
-HISTORY_BURST = 300
+HISTORY_BUDGET = 1100
 PAGE_COST = 20 + PAGE // 20  # reserved before a read, the unused part given back after it
 RETRY = 60  # seconds before a history read that failed is tried again
 HOLD = 5  # seconds a new FOMO account's rows wait for its history before printing without it
@@ -151,8 +150,8 @@ async def listen(deadline, watched, emit, counts):
     cache, asking, broken = {}, {}, []
     # One read of history per FOMO account, started when it is first seen: True when its rows
     # carry a ?, None when it could not be read. `unread` is when each failed read failed.
-    # `budget` is the weight left to spend on those reads and when it was counted.
-    verdicts, unread, budget = {}, {}, [HISTORY_BURST, time.time()]
+    # `spent` is [time sent, weight] for each read in the last 60 seconds.
+    verdicts, unread, spent = {}, {}, deque()
     gate = asyncio.Semaphore(LOOKUPS)
     failures = 0
 
@@ -191,27 +190,32 @@ async def listen(deadline, watched, emit, counts):
                 asking.pop(account, None)
 
         async def spend(weight):
-            """Wait until the history budget, refilling at HISTORY_RATE a minute, covers `weight`."""
+            """Wait until the last 60 seconds of reads leave room for `weight`, and book it.
+
+            Returns the booking, which the caller lowers to what the read cost once its answer
+            says. It stays at the time the read was sent, so a late answer frees nothing in a
+            minute it did not belong to.
+            """
             while True:
                 now = time.time()
-                budget[0] = min(HISTORY_BURST, budget[0] + (now - budget[1]) * HISTORY_RATE / 60)
-                budget[1] = now
-                if budget[0] >= weight:
-                    budget[0] -= weight
-                    return
-                await asyncio.sleep((weight - budget[0]) * 60 / HISTORY_RATE)
+                while spent and now - spent[0][0] > 60:
+                    spent.popleft()
+                if sum(booked for _, booked in spent) + weight <= HISTORY_BUDGET:
+                    spent.append(booking := [now, weight])
+                    return booking
+                await asyncio.sleep(min(1, spent[0][0] + 60 - now))
 
         async def read_history(account):
             """The account's fills over the last HISTORY_DAYS, a page at a time. Raises on a failed read.
 
-            Each read reserves what a full page would cost and gives back what the answer did not
-            use. A failed read keeps its reservation: failures here are mostly the API pushing back.
+            Each read books what a full page would cost and lowers it to what the answer cost. A
+            failed read keeps its booking: failures here are mostly the API pushing back.
             """
             since, fills, seen = int((time.time() - HISTORY_DAYS * 86400) * 1000), [], set()
             while len(fills) < LATEST:
-                await spend(PAGE_COST)
+                booking = await spend(PAGE_COST)
                 page = await history_page(session, account, since)
-                budget[0] += PAGE_COST - 20 - len(page) // 20
+                booking[1] = 20 + len(page) // 20
                 new = [fill for fill in page if fill["tid"] not in seen]
                 seen |= {fill["tid"] for fill in new}
                 fills += new
