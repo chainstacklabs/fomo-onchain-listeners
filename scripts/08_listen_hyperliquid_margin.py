@@ -15,8 +15,11 @@ marker 07 uses. Every account seen depositing or withdrawing for FOMO had approv
 before its first deposit, and the transfers for other applications are counted.
 
 Emits IN for a deposit and OUT for a withdrawal, defined in shared/feed.py. `where` is the
-transfer's time in milliseconds and `key` its transaction hash. Relay moving cash between its own
-two accounts is counted, not printed.
+transfer's time in milliseconds and `key` its transaction hash. A transfer is any ledger entry
+that names a sender and a receiver: a send, a USDC transfer or a spot transfer. Relay moving cash
+from its collector to its solver is on both ledgers and counted once on each, under its own
+label, and every other entry is counted by its type; none is printed. Lookups run beside the
+socket, so a slow node cannot hold up its pings.
 
 Reference: docs/08-perps.md (Margin), docs/05-crossing.md.
 
@@ -32,6 +35,7 @@ import websockets
 from shared import cli, env
 from shared.feed import Trade
 from shared.hyperliquid import (
+    FRAME,
     PING,
     PING_FRAME,
     RELAY_COLLECTOR,
@@ -47,29 +51,33 @@ INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
 RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked again
 CONFIRM = 30  # seconds both subscriptions have to be confirmed in
 FAILURES = 5  # failed lookups in a row that mean the node is gone, not one odd account
+LOOKUPS = 4  # approval lookups in flight on the node at once
 RELAY = {RELAY_SOLVER, RELAY_COLLECTOR}
+NAMES = {RELAY_SOLVER: "solver", RELAY_COLLECTOR: "collector"}
 
 
 def movement(followed, delta):
-    """(kind, account) for one ledger entry, or None when it is not a user's transfer.
+    """(kind, account) for one ledger entry, or the label it is counted under instead.
 
-    The solver's sends out are deposits and the collector's sends in are withdrawals. What
-    is left is Relay moving cash between its own two accounts, or a transfer that names
-    neither direction this reads.
+    The solver's transfers out are deposits and the collector's transfers in are withdrawals.
+    Relay passing cash from one of its accounts to the other shows on both ledgers.
     """
-    if delta.get("type") != "send":
-        return None
-    if followed == RELAY_SOLVER and delta["user"] == RELAY_SOLVER and delta["destination"] not in RELAY:
-        return "IN", delta["destination"]
-    if followed == RELAY_COLLECTOR and delta["destination"] == RELAY_COLLECTOR and delta["user"] not in RELAY:
-        return "OUT", delta["user"]
-    return None
+    sender, receiver = delta.get("user", "").lower(), delta.get("destination", "").lower()
+    if not sender or not receiver:
+        return f"{NAMES[followed]} ledger entries that are not transfers: {delta.get('type')}"
+    if sender in RELAY and receiver in RELAY:
+        return f"Relay's own transfers, on the {NAMES[followed]}'s ledger"
+    if followed == RELAY_SOLVER and sender == RELAY_SOLVER:
+        return "IN", receiver
+    if followed == RELAY_COLLECTOR and receiver == RELAY_COLLECTOR:
+        return "OUT", sender
+    return f"{NAMES[followed]} ledger transfers in the other direction: {delta.get('type')}"
 
 
 def transfer(kind, account, entry):
-    """One deposit or withdrawal as a Trade."""
+    """One deposit or withdrawal as a Trade. A USDC transfer names its amount `usdc`."""
     delta = entry["delta"]
-    cash = f"{delta['amount']} {delta['token']}"
+    cash = f"{delta.get('amount', delta.get('usdc'))} {delta.get('token', 'USDC')}"
     gave, got = ("", cash) if kind == "IN" else (cash, "")
     return Trade(kind, gave, got, account, "fomo", "Relay", f"ms {entry['time']}", entry["hash"])
 
@@ -89,79 +97,114 @@ async def listen(deadline, watched, emit, counts):
     `watched` is a set of lower-case 0x accounts, empty for every FOMO account.
     """
     env.require("HYPERLIQUID_MAINNET_INFO")
-    cache = {}
+    cache, asking, broken, tasks = {}, {}, [], set()
+    gate = asyncio.Semaphore(LOOKUPS)
     failures = 0
 
-    async def is_fomo(session, account):
+    async def lookup(session, account):
+        """Ask the node, once at a time per account. None when it did not answer."""
         nonlocal failures
-        held = cache.get(account)
-        if held and (approves(held[0]) or time.time() - held[1] < RECHECK):
-            return approves(held[0])
-        try:
-            builders = await approved_builders(session, account, cache)
-        except Exception:
-            failures += 1
-            if failures >= FAILURES:
-                raise RuntimeError(f"{FAILURES} approval lookups in a row failed on {cli.host(INFO)}") from None
-            return None
+        async with gate:
+            try:
+                builders = await approved_builders(session, account, cache)
+            except Exception:
+                failures += 1
+                if failures >= FAILURES:
+                    broken.append(f"{FAILURES} approval lookups in a row failed on {cli.host(INFO)}")
+                return None
         failures = 0
         return approves(builders)
 
+    async def is_fomo(session, account):
+        """True, False, or None when the node could not say."""
+        held = cache.get(account)
+        if held and (approves(held[0]) or time.time() - held[1] < RECHECK):
+            return approves(held[0])
+        if account not in asking:
+            asking[account] = asyncio.ensure_future(lookup(session, account))
+        try:
+            return await asking[account]
+        finally:
+            asking.pop(account, None)
+
+    async def handle(session, kind, account, entry):
+        fomo = await is_fomo(session, account)
+        if fomo is None:
+            counts["transfers whose account could not be looked up"] += 1
+        elif not fomo:
+            counts[f"{'deposits' if kind == 'IN' else 'withdrawals'} for other applications"] += 1
+        else:
+            counts["FOMO deposits" if kind == "IN" else "FOMO withdrawals"] += 1
+            emit(transfer(kind, account, entry))
+
+    def finished(task):
+        # A decoding bug inside a task would otherwise vanish with the task.
+        if not task.cancelled() and task.exception():
+            broken.append(f"a transfer could not be handled: {task.exception()!r}")
+
     async with (
         aiohttp.ClientSession() as session,
-        websockets.connect(WEBSOCKET, ping_interval=None, close_timeout=1) as socket,
+        websockets.connect(WEBSOCKET, max_size=FRAME, ping_interval=None, close_timeout=1) as socket,
     ):
         unconfirmed = set(RELAY)
         for account in RELAY:
             await socket.send(subscription("userNonFundingLedgerUpdates", user=account))
         opened = heard = pinged = time.time()
 
-        while time.time() < deadline:
-            if unconfirmed and time.time() - opened > CONFIRM:
-                raise RuntimeError(f"no confirmation for the ledger of {', '.join(unconfirmed)}")
-            if time.time() - pinged > PING:
-                await socket.send(PING_FRAME)
-                pinged = time.time()
-            try:
-                raw = await asyncio.wait_for(socket.recv(), timeout=max(0.1, min(deadline - time.time(), PING)))
-            except TimeoutError:
-                if time.time() - heard > SILENCE:
-                    raise RuntimeError(f"Hyperliquid sent nothing for {SILENCE} s, not even a pong") from None
-                continue
-            heard = time.time()
-            message = json.loads(raw)
-            channel = message.get("channel")
-            if channel == "subscriptionResponse":
-                unconfirmed.discard(message["data"]["subscription"].get("user", "").lower())
-                continue
-            if channel == "error":
-                raise RuntimeError(f"Hyperliquid refused a request: {message.get('data')}")
-            if channel != "userNonFundingLedgerUpdates":
-                continue
-            data = message["data"]
-            if data.get("isSnapshot"):
-                # The account's history up to now, sent once on subscribing.
-                counts["ledger entries before the run"] += len(data["nonFundingLedgerUpdates"])
-                continue
-            followed = data["user"].lower()
-            for entry in data["nonFundingLedgerUpdates"]:
-                moved = movement(followed, entry["delta"])
-                if not moved:
-                    counts["Relay's own transfers"] += 1
+        try:
+            while time.time() < deadline:
+                if broken:
+                    raise RuntimeError(broken[0])
+                if unconfirmed and time.time() - opened > CONFIRM:
+                    raise RuntimeError(f"no confirmation for the ledger of {', '.join(unconfirmed)}")
+                if time.time() - pinged > PING:
+                    await socket.send(PING_FRAME)
+                    pinged = time.time()
+                try:
+                    raw = await asyncio.wait_for(socket.recv(), timeout=max(0.1, min(deadline - time.time(), PING)))
+                except TimeoutError:
+                    if time.time() - heard > SILENCE:
+                        raise RuntimeError(f"Hyperliquid sent nothing for {SILENCE} s, not even a pong") from None
                     continue
-                kind, account = moved
-                account = account.lower()
-                fomo = await is_fomo(session, account)
-                if fomo is None:
-                    counts["transfers whose account could not be looked up"] += 1
+                heard = time.time()
+                message = json.loads(raw)
+                channel = message.get("channel")
+                if channel == "subscriptionResponse":
+                    unconfirmed.discard(message["data"]["subscription"].get("user", "").lower())
                     continue
-                if not fomo:
-                    counts[f"{'deposits' if kind == 'IN' else 'withdrawals'} for other applications"] += 1
+                if channel == "error":
+                    raise RuntimeError(f"Hyperliquid refused a request: {message.get('data')}")
+                if channel != "userNonFundingLedgerUpdates":
                     continue
-                if watched and account not in watched:
+                data = message["data"]
+                if data.get("isSnapshot"):
+                    # The account's history up to now, sent once on subscribing.
+                    counts["ledger entries before the run"] += len(data["nonFundingLedgerUpdates"])
                     continue
-                counts["FOMO deposits" if kind == "IN" else "FOMO withdrawals"] += 1
-                emit(transfer(kind, account, entry))
+                followed = data["user"].lower()
+                for entry in data["nonFundingLedgerUpdates"]:
+                    moved = movement(followed, entry["delta"])
+                    if isinstance(moved, str):
+                        counts[moved] += 1
+                        continue
+                    kind, account = moved
+                    if watched and account not in watched:
+                        continue
+                    task = asyncio.ensure_future(handle(session, kind, account, entry))
+                    tasks.add(task)
+                    task.add_done_callback(tasks.discard)
+                    task.add_done_callback(finished)
+            if tasks:
+                _, late = await asyncio.wait(tasks, timeout=30)
+                if late:
+                    counts["transfers still being looked up 30 s after the run ended, not printed"] += len(late)
+            if broken:
+                raise RuntimeError(broken[0])
+        finally:
+            owned = list(tasks)
+            for pending in owned:
+                pending.cancel()
+            await asyncio.gather(*owned, return_exceptions=True)
 
 
 if __name__ == "__main__":

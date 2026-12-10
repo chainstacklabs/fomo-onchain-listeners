@@ -28,6 +28,10 @@ import json
 
 WEBSOCKET = "wss://api.hyperliquid.xyz/ws"
 PUBLIC_INFO = "https://api.hyperliquid.xyz/info"
+# The one place an order's own fields, the builder and its fee among them, are served.
+EXPLORER = "https://rpc.hyperliquid.xyz/explorer"
+# A message on the WebSocket can be large: a ledger snapshot, or a burst of trades.
+FRAME = 8 * 1024 * 1024
 # One file per builder per UTC day, every fill that paid the builder a fee, published a day or
 # more after the day closes. The address in the path has to be lower case.
 BUILDER_FILLS = "https://stats-data.hyperliquid.xyz/Mainnet/builder_fills"
@@ -64,6 +68,20 @@ SILENCE = 45
 
 
 PING_FRAME = json.dumps({"method": "ping"})
+# The market list: the tokens, which name each venue's collateral, then the venues, then each
+# venue's markets, the main venue first.
+SPOT_META = {"type": "spotMeta"}
+PERP_DEXS = {"type": "perpDexs"}
+
+
+def market_meta(venue):
+    """The info request for one venue's markets; None is the main venue."""
+    return {"type": "meta", **({"dex": venue} if venue else {})}
+
+
+def venues(perp_dexs):
+    """Every venue to read markets from, the main venue (None) first, out of `perpDexs`."""
+    return [None, *(venue["name"] for venue in perp_dexs if venue)]
 
 
 def approval(account):

@@ -50,17 +50,22 @@ from shared import env
 from shared.evm import CHAINS, DEPOSITORY, ENTRYPOINT, EXECUTORS, FOMO_CODE, FOMO_IMPLEMENTATION, ROUTERS
 from shared.hyperliquid import (
     APPROVAL_CAP,
+    EXPLORER,
     FEE_TENTHS_BP,
     FOMO_BUILDER,
     NO_TRANSACTION,
+    PERP_DEXS,
     PUBLIC_INFO,
     REFERRAL_CODE,
     REFERRER,
     RELAY_COLLECTOR,
     RELAY_SOLVER,
+    SPOT_META,
     approval,
     collateral,
     listed,
+    market_meta,
+    venues,
 )
 from shared.solana import MEMO_PROGRAMS, TX_VERSION
 
@@ -359,7 +364,7 @@ else:
         own = (f for f in fills if "builderFee" in f and f["crossed"] and f["hash"] != NO_TRANSACTION)
         fill = next(own, None)
         if fill:
-            order = hl("https://rpc.hyperliquid.xyz/explorer", {"type": "txDetails", "hash": fill["hash"]})
+            order = hl(EXPLORER, {"type": "txDetails", "hash": fill["hash"]})
             named = order.get("tx", {}).get("action", {}).get("builder") or {}
             fees.add((named.get("b", "").lower(), named.get("f")))
     check(
@@ -381,11 +386,10 @@ else:
         taken > 0 and passed > 0,
         f"{taken} in, {passed} on to the solver",
     )
-    names = collateral(hl(HYPERLIQUID, {"type": "spotMeta"}))
-    venues = [v["name"] for v in hl(HYPERLIQUID, {"type": "perpDexs"}) if v]
+    names = collateral(hl(HYPERLIQUID, SPOT_META))
     units = {}
-    for venue in [None, *venues]:
-        units |= listed(hl(HYPERLIQUID, {"type": "meta", **({"dex": venue} if venue else {})}), names)
+    for venue in venues(hl(HYPERLIQUID, PERP_DEXS)):
+        units |= listed(hl(HYPERLIQUID, market_meta(venue)), names)
     unnamed = sorted(coin for coin, unit in units.items() if unit == "?")
     check(f"every one of {len(units)} markets names its collateral", not unnamed, f"{unnamed[:5]}")
 

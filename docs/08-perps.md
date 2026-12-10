@@ -102,15 +102,18 @@ So a listener hears every trade on every market and decides per account. The rul
 
 1. **Subscribe to `trades` on every market of every venue.** `perpDexs` lists the venues and `meta`
    each one's markets; there were 369 on 2026-12-09. Read the list again every ten minutes and
-   subscribe to anything new, because markets are listed and delisted during the day.
+   subscribe to anything new, because markets are listed and delisted during the day. A read of
+   the list that fails keeps the markets already subscribed.
 2. **Look each account up once with `approvedBuilders`, on an info node.** An account that has
    approved `0x2a2b6b09…0d17` is a FOMO account. The public API allows about sixty of these lookups a
    minute, and a 10-minute run met 4,169 distinct accounts, so the lookups go to a node of your own:
    `HYPERLIQUID_MAINNET_INFO`. Ask a "no" again after an hour, since the account may sign up.
 3. **Test both accounts in a fill.** `users` is the buyer and then the seller. A FOMO order can rest
    on the book and be filled as the maker, which was 4.6% of FOMO's volume on 2026-12-03.
-4. **Skip what was before the run.** Each market replays its recent trades when it is subscribed
-   to; a trade older than the run start is history.
+4. **Skip what was before the run.** A market's first message after subscribing replays its last
+   30 trades; a trade in it older than the subscription is history. Every later message is live,
+   so no local clock decides it. On 2026-12-10 all 369 markets sent that first message within
+   0.6 s of confirming, quiet ones too, and no trade in a replay was sent again.
 5. **Skip TWAP slices.** A slice is placed by the protocol, carries no transaction, and the fill it
    crosses into has a hash of all zeros. FOMO places no TWAP orders, so a FOMO account on the side
    that crossed was trading elsewhere. The hash belongs to the side that crossed, `side` in the
@@ -137,7 +140,9 @@ limit orders and untriggered stop-losses, are never in `trades` at all.
 [`08_listen_hyperliquid_margin.py`](../scripts/08_listen_hyperliquid_margin.py) listens to the
 margin. `userNonFundingLedgerUpdates` on Relay's solver and on its collector, two of the ten
 accounts a connection may follow, carry every deposit and every withdrawal, and the same
-`approvedBuilders` lookup on the counterparty keeps FOMO's.
+`approvedBuilders` lookup on the counterparty keeps FOMO's. Over six hours on 2026-12-10 the two
+ledgers held user sends, the collector's batched `internalTransfer`s to the solver, and one bridge
+`deposit`; the batches are Relay's own and counted, and so is any entry that is not a transfer.
 
 ### How well it works
 
@@ -166,7 +171,8 @@ failed none of 4,169 times; none of 1,000 accounts answered "no" became "yes" wi
 Given days, it totals each one; given `check` and a recording, it holds the recording's rows against
 the file in both directions. A row the file does not hold is a liquidation or a trade placed
 elsewhere; a fill the file holds and the run never printed is a hole in the recording. A run started
-with wallets is checked with the same wallets after the recording.
+with wallets is checked with the same wallets after the recording. The first 30 seconds of a run,
+spent reading the market list and subscribing, are not held against it.
 
 | Day | Notional | Builder fees | Accounts | The largest account |
 |---|---|---|---|---|

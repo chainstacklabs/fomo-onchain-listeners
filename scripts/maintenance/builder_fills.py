@@ -41,6 +41,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from shared.hyperliquid import BUILDER_FILLS, FOMO_BUILDER
 
 FRAME = 0x184D2204
+# Seconds a listener spends reading the market list and subscribing before it hears a trade.
+STARTUP = 30
 
 
 def block(source, out):
@@ -120,6 +122,9 @@ def latest():
 
 def total(day, rows):
     """Print one day."""
+    if not rows:
+        print(f"{day}  0 fills")
+        return
     volume = sum(map(notional, rows))
     accounts = Counter()
     markets = Counter()
@@ -160,8 +165,9 @@ def check(path, wallets):
     def key(account, coin, side, size, second):
         return account.lower(), coin, side, round(size, 8), second
 
-    # Every fill in the files can confirm a row. Only the ones inside the window can be missed,
-    # and the window ends 5 s early, since a fill that late may not have been printed yet.
+    # Every fill in the files can confirm a row. Only the ones inside the window can be missed.
+    # It starts STARTUP s late, because a listener reads the market list and subscribes before
+    # it hears anything, and ends 5 s early, since a fill that late may not have printed yet.
     paid, window = Counter(), []
     for found in published.values():
         for fill in found:
@@ -170,7 +176,7 @@ def check(path, wallets):
             second = int(datetime.fromisoformat(fill["time"].replace("Z", "+00:00")).timestamp())
             k = key(fill["user"], fill["coin"], fill["side"], float(fill["sz"]), second)
             paid[k] += 1
-            if began <= second <= ended - 5:
+            if began + STARTUP <= second <= ended - 5:
                 window.append((k, fill))
 
     confirmed = Counter()
@@ -190,7 +196,7 @@ def check(path, wallets):
             paid[k] -= 1
             missed.append(fill)
 
-    print(f"{path}\n{len(rows)} PERP rows against {', '.join(days)}, window {int(ended - began)} s")
+    print(f"{path}\n{len(rows)} PERP rows against {', '.join(days)}, window {int(ended - began - STARTUP - 5)} s")
     for label, n in confirmed.most_common():
         print(f"  {n:>6}  {label}")
     volume = sum(notional(f) for _, f in window)

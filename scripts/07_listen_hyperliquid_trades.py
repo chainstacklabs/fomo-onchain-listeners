@@ -15,7 +15,9 @@ Both sides of a fill are tested: a FOMO order can rest on the book and be filled
 
 What is read and not printed is counted, never dropped quietly:
 
-- The trades each market replays when it is subscribed to, which happened before the run.
+- The trades each market replays when it is subscribed to: its first message, the last 30
+  trades, which is history unless a trade in it is newer than the subscription. Every later
+  message is live, so no clock decides that.
 - TWAP slices by FOMO accounts. The protocol places a slice itself, so it carries no
   transaction and no builder, and FOMO places no TWAP orders: one is the account trading
   elsewhere. A slice is the side that crossed; a FOMO order resting on the book that a slice
@@ -36,7 +38,9 @@ the protocol rather than an order it placed, and the trades feed does not tell t
 prints like any other fill.
 
 A "not FOMO" answer is asked again after an hour, because the account may sign up meanwhile; a
-market listed during the run is subscribed to when the list is next read, every ten minutes.
+market listed during the run is subscribed to when the list is next read, every ten minutes, in
+the background. A read of the list that fails keeps the markets already subscribed and is counted.
+With wallets given, only their sides are looked up and read at all.
 The feed has no replay, so a run that loses its socket stops rather than resuming with a hole
 in it, and Hyperliquid's daily builder file is what fills one:
 maintenance/builder_fills.py reads it, and checks a recorded run against it.
@@ -59,19 +63,24 @@ import websockets
 from shared import cli, env
 from shared.feed import Trade
 from shared.hyperliquid import (
+    FRAME,
     NO_TRANSACTION,
+    PERP_DEXS,
     PING,
     PING_FRAME,
     PUBLIC_INFO,
     SILENCE,
+    SPOT_META,
     WEBSOCKET,
     approval,
     approves,
     collateral,
     listed,
+    market_meta,
     placed_elsewhere,
     sides,
     subscription,
+    venues,
 )
 
 INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
@@ -90,7 +99,6 @@ RETRY = 60  # seconds before a history read that failed is tried again
 HOLD = 5  # seconds a new FOMO account's rows wait for its history before printing without it
 MIXED = 0.2  # the share of its own orders an account placed elsewhere before its rows carry a ?
 FAILURES = 20  # failed lookups in a row that mean the node is gone, not one odd account
-FRAME = 8 * 1024 * 1024
 
 
 def perp(trade, account, bought, unit, mixed):
@@ -112,11 +120,10 @@ async def info(session, url, body):
 
 async def markets(session):
     """{coin: collateral} for every market listed on every venue, read from the node."""
-    names = collateral(await info(session, INFO, {"type": "spotMeta"}))
-    venues = [venue["name"] for venue in await info(session, INFO, {"type": "perpDexs"}) if venue]
+    names = collateral(await info(session, INFO, SPOT_META))
     found = {}
-    for venue in [None, *venues]:
-        found |= listed(await info(session, INFO, {"type": "meta", **({"dex": venue} if venue else {})}), names)
+    for venue in venues(await info(session, INFO, PERP_DEXS)):
+        found |= listed(await info(session, INFO, market_meta(venue)), names)
     return found
 
 
@@ -238,7 +245,7 @@ async def listen(deadline, watched, emit, counts):
             return pending.result()
 
         async def handle(trade, units):
-            pairs = sides(trade)
+            pairs = [side for side in sides(trade) if not watched or side[0] in watched]
             answers = await asyncio.gather(*(is_fomo(account) for account, _, _ in pairs))
             for (account, bought, crossed), fomo in zip(pairs, answers, strict=True):
                 if fomo is None:
@@ -248,8 +255,6 @@ async def listen(deadline, watched, emit, counts):
                     continue
                 if crossed and trade["hash"] == NO_TRANSACTION:
                     counts["TWAP slices by FOMO accounts, placed elsewhere"] += 1
-                    continue
-                if watched and account not in watched:
                     continue
                 counts["FOMO sides"] += 1
                 mixed = await verdict(account)
@@ -266,15 +271,17 @@ async def listen(deadline, watched, emit, counts):
         async def subscribe(coins):
             for coin in coins:
                 await socket.send(subscription("trades", coin=coin))
+                subscribed[coin] = time.time() * 1000
 
+        # When each market's subscription went out, in milliseconds, and the markets whose
+        # first message, the replay, has not arrived yet.
+        subscribed, replaying = {}, set()
         units = await markets(session)
         unconfirmed = set(units)
+        replaying |= set(units)
         await subscribe(units)
-        # The run starts when it can hear: what traded before the subscriptions went out is
-        # only partly in a market's replay, so it is history, not part of the run.
-        started = time.time() * 1000
         opened = heard = pinged = refreshed = time.time()
-        tasks = set()
+        tasks, refreshing = set(), None
 
         try:
             while time.time() < deadline:
@@ -286,14 +293,24 @@ async def listen(deadline, watched, emit, counts):
                 if time.time() - pinged > PING:
                     await socket.send(PING_FRAME)
                     pinged = time.time()
-                if time.time() - refreshed > REFRESH:
-                    latest = await markets(session)
-                    added = set(latest) - set(units)
-                    counts["markets listed during the run"] += len(added)
-                    units |= latest
-                    unconfirmed |= added
-                    opened = refreshed = time.time()
-                    await subscribe(added)
+                # The list is read in the background, so a slow node holds up neither the
+                # pings nor the trades.
+                if refreshing is None and time.time() - refreshed > REFRESH:
+                    refreshing = asyncio.ensure_future(markets(session))
+                    refreshed = time.time()
+                if refreshing is not None and refreshing.done():
+                    if refreshing.exception():
+                        counts["reads of the market list that failed, the markets already subscribed kept"] += 1
+                    else:
+                        latest = refreshing.result()
+                        added = set(latest) - set(units)
+                        counts["markets listed during the run"] += len(added)
+                        units |= latest
+                        unconfirmed |= added
+                        replaying |= added
+                        opened = time.time()
+                        await subscribe(added)
+                    refreshing = None
                 try:
                     raw = await asyncio.wait_for(socket.recv(), timeout=max(0.1, min(deadline - time.time(), PING)))
                 except TimeoutError:
@@ -310,8 +327,11 @@ async def listen(deadline, watched, emit, counts):
                     raise RuntimeError(f"Hyperliquid refused a request: {message.get('data')}")
                 if channel != "trades":
                     continue
+                replay = bool(message["data"]) and message["data"][0]["coin"] in replaying
+                if replay:
+                    replaying.discard(message["data"][0]["coin"])
                 for trade in message["data"]:
-                    if trade["time"] < started:
+                    if replay and trade["time"] < subscribed[trade["coin"]]:
                         counts["trades replayed on subscribe, before the run"] += 1
                         continue
                     counts["trades on every market"] += 1
@@ -326,7 +346,7 @@ async def listen(deadline, watched, emit, counts):
             if broken:
                 raise RuntimeError(broken[0])
         finally:
-            owned = [*tasks, *verdicts.values()]
+            owned = [*tasks, *verdicts.values(), *([refreshing] if refreshing else [])]
             for pending in owned:
                 pending.cancel()
             await asyncio.gather(*owned, return_exceptions=True)
