@@ -175,8 +175,9 @@ the routers named in fills, the creator in each creation transaction — were re
 carrying FOMO's delegation on 2026-10-30, and the paymaster `0x8888888888…` was tied to fun.xyz and
 tria by the `referrer` on the Relay records of the deposits it sponsored. Hyperliquid's addresses
 were read on 2026-12-09 off approvals, orders, referral records and ledgers, as
-[`08-perps.md`](08-perps.md) sets out, and `verify_registry.py` re-checks them whenever
-`HYPERLIQUID_MAINNET_INFO` is set.
+[`08-perps.md`](08-perps.md) sets out. `verify_registry.py` re-checks the builder, the referrer
+and Relay's two accounts whenever `HYPERLIQUID_MAINNET_INFO` is set; the bridge to HyperEVM is a
+protocol address, read off the builder's ledger, and is not re-checked.
 
 From FOMO's app. The offchain hosts — iOS v1.87.1, captured 2026-08-31. Relay's sunset date and
 successor are the headers `api.relay.link` returned on 2026-11-01; `/requests/v2` answered 404

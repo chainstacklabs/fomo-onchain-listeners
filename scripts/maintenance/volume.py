@@ -6,8 +6,9 @@ Every trade is counted once, on the leg that names its size in cash:
   each EVM chain   PAY   cash left Solana and the token was delivered on that chain, which
                          the order id or intent id on both legs proves
                    SELL  a token swapped on that chain, proceeds handed to a route
-  Hyperliquid      PERP  one side of a perps fill by a FOMO account, at its notional; an
-                         account whose rows carry `?` mostly trades elsewhere and is left out
+  Hyperliquid      PERP  one side of a perps fill by a FOMO account, at its notional; a row
+                         marked `?` is an account that also trades elsewhere, or one whose
+                         history was not read in time, and is left out
   chain unknown    PAY   cash left Solana and the delivery was never seen, so which chain
                          ran the swap is unknown
 
@@ -103,7 +104,9 @@ def recorded(hours):
                 continue  # recorded before the wall clock field existed
             if datetime.fromisoformat(row["at"]) < since:
                 continue
-            fingerprint = (row.get("chain"), row.get("key"))
+            # Both accounts of one perps fill can be FOMO's, and each is its own row under
+            # the fill's one key, so there the account is part of what a duplicate shares.
+            fingerprint = (row.get("chain"), row.get("key"), row.get("who") if row.get("kind") == "PERP" else None)
             if fingerprint in seen:
                 continue
             seen.add(fingerprint)
@@ -223,7 +226,7 @@ def count(rows):
     for row in of_kind("HL", "PERP"):
         value = dollars(row.get("gave")) or dollars(row.get("got"))
         if row.get("note", "").endswith("?"):
-            missing["perps fills by accounts that mostly trade elsewhere, marked ?"] += 1
+            missing["perps fills marked ?: the account also trades elsewhere, or was not read in time"] += 1
         elif value is None:
             missing[UNPRICED] += 1
         else:

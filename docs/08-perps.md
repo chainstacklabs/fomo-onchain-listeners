@@ -117,12 +117,15 @@ So a listener hears every trade on every market and decides per account. The rul
    trade: a FOMO order resting on the book that a slice filled has the same hash and is FOMO's.
 6. **Mark accounts that trade elsewhere.** A few FOMO accounts also trade through other apps or
    their own code, some of them in volume. When a FOMO account is first seen, read its last three
-   days of fills (`userFillsByTime`, public API only); an account that placed a fifth or more of
-   its own orders without paying a builder has its rows marked `?`. Neither an account's orders
-   nor its order history name the builder, so its fills are the only evidence. Hold the account's
-   first rows until that read returns, up to 5 seconds: an account trading elsewhere shows it in
-   its very first fills. The reads share the public API's budget, so the first minutes of a run,
-   which meet hundreds of FOMO accounts at once, print some rows unread, and count them.
+   days of fills (`userFillsByTime`, public API only, 2,000 fills a page and an account's latest
+   10,000 at most); an account that placed a fifth or more of its own orders without paying a
+   builder has its rows marked `?`. Neither an account's orders nor its order history name the
+   builder, so its fills are the only evidence. Hold the account's first rows until that read
+   returns, up to 5 seconds: an account trading elsewhere shows it in its very first fills. The
+   reads share the public API's budget, so the first minutes of a run, which meet hundreds of FOMO
+   accounts at once, can print rows before their account is read. Those rows are marked `?` too,
+   and counted, and so are the rows of an account whose read failed, which is tried again a minute
+   later: an unread account is not a clean one.
 7. **Treat silence as a failure.** Send `ping` every 20 seconds; a socket that has delivered nothing,
    not even a `pong`, for 45 seconds is gone. The feed has no replay, so a run that loses its socket
    stops, and the builder file covers the gap.
@@ -162,7 +165,8 @@ failed none of 4,169 times; none of 1,000 accounts answered "no" became "yes" wi
 [`maintenance/builder_fills.py`](../scripts/maintenance/builder_fills.py) reads the builder file.
 Given days, it totals each one; given `check` and a recording, it holds the recording's rows against
 the file in both directions. A row the file does not hold is a liquidation or a trade placed
-elsewhere; a fill the file holds and the run never printed is a hole in the recording.
+elsewhere; a fill the file holds and the run never printed is a hole in the recording. A run started
+with wallets is checked with the same wallets after the recording.
 
 | Day | Notional | Builder fees | Accounts | The largest account |
 |---|---|---|---|---|

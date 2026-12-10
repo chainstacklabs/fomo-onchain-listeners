@@ -12,16 +12,18 @@ belonged to its single largest account.
 Given `check` and a recording from 07 or 00, it holds the recording's PERP rows against the
 files for the days the run covered, and reports both directions: rows the file confirms paid
 FOMO's builder, rows it does not, and fills in the file inside the run's window that the run
-never printed. A row the file does not confirm is a FOMO account's trade placed elsewhere, or a
-liquidation; one the run never printed is a hole in the recording. The file gives times to the
-second and no trade id, so a row is matched on account, market, side, size and second.
+never printed. A run started with wallets is checked with the same wallets, so the fills it was
+never asked for are not counted as missed. A row the file does not confirm is a FOMO account's
+trade placed elsewhere, or a liquidation; one the run never printed is a hole in the recording.
+The file gives times to the second and no trade id, so a row is matched on account, market,
+side, size and second.
 
 The files are lz4 frames, decoded here in plain Python rather than through another dependency.
 
 Reference: docs/08-perps.md (Checking a run).
 
     uv run scripts/maintenance/builder_fills.py [YYYYMMDD ...]           default the latest day published
-    uv run scripts/maintenance/builder_fills.py check scripts/runs/<run>.jsonl
+    uv run scripts/maintenance/builder_fills.py check scripts/runs/<run>.jsonl [wallet ...]
 """
 
 import csv
@@ -139,15 +141,16 @@ def side_of(row):
     return coin, "Ask" if contract == row["gave"] else "Bid", float(size)
 
 
-def check(path):
-    """Hold one recording against the files for the days it covers."""
+def check(path, wallets):
+    """Hold one recording against the files for the days it covers, for `wallets` or every account."""
     rows = [json.loads(line) for line in Path(path).read_text().splitlines()]
     rows = [r for r in rows if r.get("chain") == "HL" and r["kind"] == "PERP"]
     if not rows:
         sys.exit(f"no PERP rows in {path}")
     began = datetime.fromisoformat(rows[0]["at"]).timestamp() - rows[0]["t"]
     ended = datetime.fromisoformat(rows[-1]["at"]).timestamp()
-    days = sorted({f"{datetime.fromtimestamp(t, UTC):%Y%m%d}" for t in (began, ended)})
+    first, last = (datetime.fromtimestamp(t, UTC).date() for t in (began, ended))
+    days = [f"{first + timedelta(days=n):%Y%m%d}" for n in range((last - first).days + 1)]
     published = {}
     for day in days:
         if (found := fills(day)) is None:
@@ -157,13 +160,18 @@ def check(path):
     def key(account, coin, side, size, second):
         return account.lower(), coin, side, round(size, 8), second
 
-    window = []
+    # Every fill in the files can confirm a row. Only the ones inside the window can be missed,
+    # and the window ends 5 s early, since a fill that late may not have been printed yet.
+    paid, window = Counter(), []
     for found in published.values():
         for fill in found:
+            if wallets and fill["user"].lower() not in wallets:
+                continue
             second = int(datetime.fromisoformat(fill["time"].replace("Z", "+00:00")).timestamp())
+            k = key(fill["user"], fill["coin"], fill["side"], float(fill["sz"]), second)
+            paid[k] += 1
             if began <= second <= ended - 5:
-                window.append((key(fill["user"], fill["coin"], fill["side"], float(fill["sz"]), second), fill))
-    paid = Counter(k for k, _ in window)
+                window.append((k, fill))
 
     confirmed = Counter()
     for row in rows:
@@ -194,9 +202,9 @@ def check(path):
 if __name__ == "__main__":
     arguments = sys.argv[1:]
     if arguments[:1] == ["check"]:
-        if len(arguments) != 2:
-            sys.exit("check takes one recording: scripts/runs/<run>.jsonl")
-        check(arguments[1])
+        if len(arguments) < 2:
+            sys.exit("check takes one recording, and the wallets the run was started with if any")
+        check(arguments[1], {wallet.lower() for wallet in arguments[2:]})
     elif arguments:
         for day in arguments:
             if (found := fills(day)) is None:

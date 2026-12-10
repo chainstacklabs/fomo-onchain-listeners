@@ -197,7 +197,7 @@ uv run scripts/00_listen_fomo.py 60                                # every defau
 uv run scripts/00_listen_fomo.py 60 sol-grpc payouts-grpc          # Geyser where it helps
 uv run scripts/00_listen_fomo.py 60 bsc-blocks base-blocks         # a block's events must arrive together
 uv run scripts/00_listen_fomo.py 60 eth-off monad-off              # leave two chains out
-uv run scripts/00_listen_fomo.py 60 rh-off bsc-off base-off eth-off monad-off elysium-off  # Solana alone
+uv run scripts/00_listen_fomo.py 60 rh-off bsc-off base-off eth-off monad-off elysium-off perps-off margin-off  # Solana alone
 uv run scripts/00_listen_fomo.py 60 perps-off margin-off           # no Hyperliquid
 ```
 

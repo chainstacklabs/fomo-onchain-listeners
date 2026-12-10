@@ -28,8 +28,10 @@ the only place an account's fills are served, the moment the account is first se
 account that placed a fifth or more of its own orders without paying a builder has its rows
 printed with `?` beside the market. Its first rows wait for that read, up to `HOLD` seconds: an
 account trading elsewhere shows it in its very first fills. The reads share the public API's
-budget, so a run's first minutes, which meet hundreds of FOMO accounts at once, outrun it; a row
-printed before its account was read is counted. A liquidation is a FOMO account's position closed by
+budget, so a run's first minutes, which meet hundreds of FOMO accounts at once, can outrun it. A
+row whose account has not been read yet, or whose read failed, is printed with `?` too and
+counted: an unread account is not a clean one. A failed read is tried again after `RETRY`
+seconds. A liquidation is a FOMO account's position closed by
 the protocol rather than an order it placed, and the trades feed does not tell the two apart; it
 prints like any other fill.
 
@@ -78,9 +80,13 @@ RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked
 REFRESH = 600  # seconds between reads of the market list
 CONFIRM = 30  # seconds every market has to confirm its subscription in
 HISTORY_DAYS = 3
+PAGE = 2000  # fills the public API returns per read at most
+PAGES = 5  # reads per account at most: it serves an account's latest 10,000 fills and no more
 # The public API allows 1200 weight a minute per address. A read of fills costs 20 and one more
 # per 20 fills returned; this spends at most this much of the budget on them, leaving the rest.
 HISTORY_BUDGET = 900
+PAGE_COST = 20 + PAGE // 20  # reserved before a read, the unused part given back after it
+RETRY = 60  # seconds before a history read that failed is tried again
 HOLD = 5  # seconds a new FOMO account's rows wait for its history before printing without it
 MIXED = 0.2  # the share of its own orders an account placed elsewhere before its rows carry a ?
 FAILURES = 20  # failed lookups in a row that mean the node is gone, not one odd account
@@ -121,9 +127,8 @@ async def approved_builders(session, account, cache):
     return builders
 
 
-async def history(session, account):
-    """The account's fills over the last HISTORY_DAYS, from the public API: up to 2000, oldest first."""
-    since = int((time.time() - HISTORY_DAYS * 86400) * 1000)
+async def history_page(session, account, since):
+    """Up to PAGE of the account's fills from `since`, in milliseconds, oldest first, from the public API."""
     return await info(session, PUBLIC_INFO, {"type": "userFillsByTime", "user": account, "startTime": since})
 
 
@@ -135,8 +140,9 @@ async def listen(deadline, watched, emit, counts):
     env.require("HYPERLIQUID_MAINNET_INFO")
     cache, asking, broken = {}, {}, []
     # One read of history per FOMO account, started when it is first seen: True when its rows
-    # carry a ?. `budget` is the weight left to spend on those reads and when it was counted.
-    verdicts, budget = {}, [HISTORY_BUDGET, time.time()]
+    # carry a ?, None when it could not be read. `unread` is when each failed read failed.
+    # `budget` is the weight left to spend on those reads and when it was counted.
+    verdicts, unread, budget = {}, {}, [HISTORY_BUDGET, time.time()]
     gate = asyncio.Semaphore(LOOKUPS)
     failures = 0
 
@@ -185,15 +191,35 @@ async def listen(deadline, watched, emit, counts):
                     return
                 await asyncio.sleep((weight - budget[0]) * 60 / HISTORY_BUDGET)
 
+        async def read_history(account):
+            """The account's fills over the last HISTORY_DAYS, a page at a time. Raises on a failed read.
+
+            Each read reserves what a full page would cost and gives back what the answer did not
+            use. A failed read keeps its reservation: failures here are mostly the API pushing back.
+            """
+            since, fills, seen = int((time.time() - HISTORY_DAYS * 86400) * 1000), [], set()
+            for _ in range(PAGES):
+                await spend(PAGE_COST)
+                page = await history_page(session, account, since)
+                budget[0] += PAGE_COST - 20 - len(page) // 20
+                new = [fill for fill in page if fill["tid"] not in seen]
+                seen |= {fill["tid"] for fill in new}
+                fills += new
+                if len(page) < PAGE or not new:
+                    break
+                # The next page starts at the last fill's millisecond, which may hold more of
+                # them than this page did; the ones already read are skipped by trade id.
+                since = page[-1]["time"]
+            return fills
+
         async def judge(account):
-            """Whether the account's rows carry a ?, from its recent fills."""
-            await spend(20)
+            """Whether the account's rows carry a ?, from its recent fills. None when unread."""
             try:
-                fills = await history(session, account)
+                fills = await read_history(account)
             except Exception:
-                counts["FOMO accounts whose history could not be read"] += 1
-                return False
-            budget[0] -= len(fills) / 20  # the part of the weight only the answer reveals
+                counts["history reads that failed, tried again later"] += 1
+                unread[account] = time.time()
+                return None
             share = placed_elsewhere(fills)
             if share is not None and share >= MIXED:
                 counts["FOMO accounts that also trade elsewhere, rows marked ?"] += 1
@@ -205,7 +231,11 @@ async def listen(deadline, watched, emit, counts):
             pending = verdicts[account]
             if not pending.done():
                 await asyncio.wait({pending}, timeout=HOLD)
-            return pending.result() if pending.done() else None
+            if not pending.done():
+                return None
+            if pending.result() is None and time.time() - unread[account] > RETRY:
+                verdicts[account] = asyncio.ensure_future(judge(account))
+            return pending.result()
 
         async def handle(trade, units):
             pairs = sides(trade)
@@ -224,8 +254,8 @@ async def listen(deadline, watched, emit, counts):
                 counts["FOMO sides"] += 1
                 mixed = await verdict(account)
                 if mixed is None:
-                    counts["FOMO sides printed before their account's history was read"] += 1
-                emit(perp(trade, account, bought, units.get(trade["coin"], "?"), mixed))
+                    counts["FOMO sides printed before their account's history was read, marked ?"] += 1
+                emit(perp(trade, account, bought, units.get(trade["coin"], "?"), mixed is not False))
 
         def finished(task):
             # A decoding bug inside a task would otherwise vanish with the task, and the
@@ -290,12 +320,16 @@ async def listen(deadline, watched, emit, counts):
                     task.add_done_callback(tasks.discard)
                     task.add_done_callback(finished)
             if tasks:
-                await asyncio.wait(tasks, timeout=30)
+                _, late = await asyncio.wait(tasks, timeout=30)
+                if late:
+                    counts["trades still being looked up 30 s after the run ended, not printed"] += len(late)
             if broken:
                 raise RuntimeError(broken[0])
         finally:
-            for pending in verdicts.values():
+            owned = [*tasks, *verdicts.values()]
+            for pending in owned:
                 pending.cancel()
+            await asyncio.gather(*owned, return_exceptions=True)
 
 
 if __name__ == "__main__":

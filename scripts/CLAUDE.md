@@ -94,9 +94,9 @@ with the same four arguments.
   emits the wallets carrying FOMO's delegation and nobody else's. On BNB Smart Chain, Base,
   Ethereum and Monad other applications share the delegation, and a deposit from an operation a
   paymaster paid for is theirs: it is counted, never emitted.
-- `kind` is `BUY`, `SELL`, `PAY`, `SWAP`, `FILL`, `IN`, `OUT`, or `OTHER`. `OTHER` means this
-  transport received the trade but cannot classify it, which is not the same as disagreeing about
-  it; `maintenance/compare_listeners.py` counts it as seen and leaves it out of the disagreement
+- `kind` is `BUY`, `SELL`, `PAY`, `SWAP`, `FILL`, `PERP`, `IN`, `OUT`, or `OTHER`. `OTHER` means
+  this transport received the trade but cannot classify it, which is not the same as disagreeing
+  about it; `maintenance/compare_listeners.py` counts it as seen and leaves it out of the disagreement
   tally. **A listener must never silently drop a transaction it received.** Doing so makes the
   feed look complete when it is not, and makes the transport look lossy when the endpoint is fine.
 

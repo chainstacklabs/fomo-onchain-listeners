@@ -20,7 +20,7 @@ Solana entries are checked too: the co-signer is still busy, every router FOMO u
 is still an executable program, and both solvers are still paying out with memos. Set
 HYPERLIQUID_MAINNET_INFO and so are Hyperliquid's: the referral code still belongs to FOMO's
 referrer, the accounts it referred most still approve the builder at the recorded cap, an order
-of theirs still names the builder at a fee inside that cap, the builder is still being paid, and
+of theirs still names the builder at a fee inside that cap, the builder has been paid fees, and
 Relay's solver and collector still move cash in and out.
 
 A failure means the registry is stale, not that the chain is broken. Fix the file, using
@@ -368,7 +368,7 @@ else:
         f"{fees or 'no recent order to read'}",
     )
     paid = float(hl(PUBLIC_INFO, {"type": "referral", "user": FOMO_BUILDER}).get("builderRewards") or 0)
-    check("the builder is still being paid", paid > 0, f"builderRewards {paid}")
+    check("the builder has been paid fees", paid > 0, f"builderRewards {paid}")
     since = int((time.time() - 3600) * 1000)
     solver = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_SOLVER, "startTime": since})
     deposits = sum(x["delta"].get("type") == "send" and x["delta"].get("user") == RELAY_SOLVER for x in solver)

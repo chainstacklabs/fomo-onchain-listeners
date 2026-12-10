@@ -143,7 +143,7 @@ async def main():
     for name in slots:
         if name in TRANSPORTS and (why := transports.unconfigured(name)):
             sys.exit(f"{name} {why}")
-    if all(name.endswith("-off") for name in [*evm, solana, perps]):
+    if all(name.endswith("-off") for name in [*evm, solana, perps, margin]):
         sys.exit("nothing to listen to: every chain is off")
 
     # A FOMO wallet has one address on every EVM chain, so a 0x address filters all of
