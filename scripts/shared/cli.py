@@ -78,7 +78,7 @@ def run(name, listen, aside=""):
     endpoint, *_ = env.require(*transport.needs)
 
     who = f", filtering {len(watched)} wallet(s)" if watched else ""
-    print(f"subscribed to {host(endpoint)}, {transport.what}, {seconds} s{who}")
+    print(f"subscribed to {host(transport.stream or endpoint)}, {transport.what}, {seconds} s{who}")
     if aside:
         print(aside)
     print()

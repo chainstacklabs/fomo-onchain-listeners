@@ -6,6 +6,9 @@ Every trade is counted once, on the leg that names its size in cash:
   each EVM chain   PAY   cash left Solana and the token was delivered on that chain, which
                          the order id or intent id on both legs proves
                    SELL  a token swapped on that chain, proceeds handed to a route
+  Hyperliquid      PERP  one side of a perps fill by a FOMO account, at its notional; a row
+                         marked `?` is an account that also trades elsewhere, or one whose
+                         history was not read in time, and is left out
   chain unknown    PAY   cash left Solana and the delivery was never seen, so which chain
                          ran the swap is unknown
 
@@ -55,12 +58,13 @@ from shared.evm import UNREAD_ORDER
 RUNS = Path(__file__).parent.parent / "runs"
 
 # A stablecoin is worth a dollar. Every other asset is counted and reported unpriced.
-STABLES = {"USDC", "USDG", "USDT", "USDT0"}
+# USDH and USDE are collateral on Hyperliquid venues other teams run.
+STABLES = {"USDC", "USDG", "USDT", "USDT0", "USDH", "USDE"}
 UNPRICED = "amounts in no stablecoin — a native-asset trade, or a `?` the chain would not decode"
 
 # The order the table reads in. The unknown row is last: it is the residue of the rest.
 NAMES = {chain.code: chain.name for chain in EVM.values()}
-CHAINS = ("Solana", *NAMES.values(), "chain unknown")
+CHAINS = ("Solana", *NAMES.values(), "Hyperliquid", "chain unknown")
 
 
 def dollars(amount):
@@ -84,10 +88,11 @@ def recorded(hours):
 
     Two runs can overlap, and a trade seen by both is one trade. `key` identifies a trade on
     its chain rather than in a run — a signature on Solana, a transaction and log index on
-    an EVM chain — so `(chain, key)` is what a duplicate shares.
+    an EVM chain — so `(chain, key)` is what a duplicate shares. A perps fill one run marked
+    `?`, because it had not read the account yet, and another printed clean is kept clean.
     """
     since = datetime.now(UTC) - timedelta(hours=hours)
-    rows, seen, files = [], set(), 0
+    rows, seen, files = [], {}, 0
 
     for path in sorted(RUNS.glob("00_listen_fomo-*.jsonl")):
         used = False
@@ -100,10 +105,19 @@ def recorded(hours):
                 continue  # recorded before the wall clock field existed
             if datetime.fromisoformat(row["at"]) < since:
                 continue
-            fingerprint = (row.get("chain"), row.get("key"))
+            # Both accounts of one perps fill can be FOMO's, and each is its own row under
+            # the fill's one key, so there the account is part of what a duplicate shares.
+            fingerprint = (row.get("chain"), row.get("key"), row.get("who") if row.get("kind") == "PERP" else None)
             if fingerprint in seen:
+                kept = rows[seen[fingerprint]]
+                marked = [r.get("kind") == "PERP" and r.get("note", "").endswith("?") for r in (kept, row)]
+                if marked == [True, False]:
+                    # The clean copy's content, the kept copy's place in its run, so the
+                    # run's span, which covered() reads, does not move.
+                    rows[seen[fingerprint]] = {**row, **{k: kept[k] for k in ("run", "at", "t") if k in kept}}
+                    used = True
                 continue
-            seen.add(fingerprint)
+            seen[fingerprint] = len(rows)
             rows.append(row)
             used = True
         files += used
@@ -214,6 +228,20 @@ def count(rows):
             # was not matched is counted, never folded into volume at a guess.
             unmatched += 1
 
+    # A perp fill is a trade where it happened, both sides named; its notional is its size.
+    # The cash side is whichever one names a stablecoin. A row marked `?` belongs to an
+    # account that mostly trades elsewhere, so it is counted beside the table, not in it.
+    for row in of_kind("HL", "PERP"):
+        value = dollars(row.get("gave")) or dollars(row.get("got"))
+        if row.get("note", "").endswith("?"):
+            missing["perps fills marked ?: the account also trades elsewhere, or was not read in time"] += 1
+        elif value is None:
+            missing[UNPRICED] += 1
+        else:
+            add("Hyperliquid", "perps fills, each FOMO side at its notional", value)
+    # Margin moving in and out of Hyperliquid is cash moving, not a trade.
+    moved_hl = len(of_kind("HL", "IN")) + len(of_kind("HL", "OUT"))
+
     # What Relay and the solver keep, read off the two ends of the same sells rather than
     # quoted from anywhere: what went into the depository against what came out on Solana.
     deposited = {row["order_id"]: dollars(row.get("got")) for row in on_evm("SELL")}
@@ -224,7 +252,7 @@ def count(rows):
             into, out = into + before, out + after
     kept = (into - out) / into if into else None
 
-    return volume, missing, len(sold & paid_out), len(sold), kept, moved, unlinked, unmatched
+    return volume, missing, len(sold & paid_out), len(sold), kept, moved, unlinked, unmatched, moved_hl
 
 
 def by_chain(volume, chain):
@@ -244,7 +272,7 @@ def main():
         return
     print(f"covered  {covered(rows) / 60:.1f} min of it was recorded — these totals are of that, not of the window")
 
-    volume, missing, settled, sells, kept, moved, unlinked, unmatched = count(rows)
+    volume, missing, settled, sells, kept, moved, unlinked, unmatched, moved_hl = count(rows)
     total = sum(row["usd"] for row in volume.values())
     trades = sum(row["trades"] for row in volume.values())
 
@@ -280,6 +308,8 @@ def main():
         print(f"{moved} payments on EVM chains were cash moving to Solana, paid out there as cash: not volume.")
     if unmatched:
         print(f"{unmatched} payments on EVM chains had no other leg in the run: cash moving, or a buy. Not volume.")
+    if moved_hl:
+        print(f"{moved_hl} deposits into and withdrawals from Hyperliquid were margin moving: not volume.")
     if unlinked:
         print(f"{unlinked} buys on EVM chains had an unreadable order id, so no payment could be matched to them.")
     if missing:

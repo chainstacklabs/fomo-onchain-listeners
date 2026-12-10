@@ -80,6 +80,7 @@ carries the delegation or is a plain address whose intent id a FOMO payment on S
 |---|---|
 | Every EVM chain | the same delegation, and no paymaster on the depositor's or sender's operation; for a buy, the delegation, or the order id or intent id of a FOMO payment on Solana |
 | Solana | the co-signer that signs and pays for every FOMO transaction |
+| Hyperliquid | the account's approval of FOMO's builder, read with `approvedBuilders`; the order itself names the builder, but no stream carries the order ([`08-perps.md`](08-perps.md)) |
 | Relay's API | the `referrer` field on each request record; behind an `x-api-key`; `/requests/v2`, which needed none, was sunset on 2026-11-24 |
 | Relay's chain | none — solvers and assets are visible, the application behind an order is not |
 
@@ -140,7 +141,7 @@ Key a trade by transaction hash *and* log index, and scope its logs to the span 
 operations and its receipt is one flat list, so a hash alone credits one user's swap to another
 user's deposit.
 Most bundles hold a single operation, which is what makes the ones that do not easy to miss.
-[`09_split_bundle.py`](../scripts/09_split_bundle.py) shows the split.
+[`11_split_bundle.py`](../scripts/11_split_bundle.py) shows the split.
 
 The `UserOperationEvent` that closes a span is the operation that span belongs to — the standard
 emits it after the operation has run — so it is where a deposit's paymaster is read.
@@ -277,9 +278,9 @@ movements under 0.005 whenever anything else moved.
 
 Working listeners are in [`../scripts/`](../scripts/), and they implement everything above.
 [`00_listen_fomo.py`](../scripts/00_listen_fomo.py) runs every chain in one feed, one transport per
-subject; `01` through `06` are the same decoding one subject and one transport at a time — `01` and
+subject; `01` through `08` are the same decoding one subject and one transport at a time — `01` and
 `02` on any one EVM chain, named as their first argument, `03` and `04` on Solana, `05` and `06` on
-the payout leg. Name a transport
+the payout leg, `07` and `08` on Hyperliquid. Name a transport
 to override the default; a default whose endpoint is missing from `.env` exits saying which variable
 it wants rather than listening over something else. All of them accept wallet addresses to narrow
 the feed to specific users.
@@ -288,7 +289,8 @@ Every subscription above arrives over one of two pipes, and the pipes differ in 
 in how they fail. The subsections below are what `00` names on the command line: each EVM chain is
 `<chain>-logs` or `<chain>-blocks` — `rh`, `bsc`, `base`, `eth`, `monad`, `elysium` — Solana is
 `sol-grpc` or `sol-blocks`, and the payouts are `payouts-blocks` or `payouts-grpc` — a third
-subject rather than a third Solana pipe, because it reads the solvers, not FOMO.
+subject rather than a third Solana pipe, because it reads the solvers, not FOMO. Hyperliquid's two
+subjects, `perps-ws` and `margin-ws`, have one pipe each.
 
 Raise the WebSocket frame limit on any of them. A busy log subscription on Robinhood Chain and a
 Solana subscription carrying full transactions both send frames past the 1 MiB default of most
@@ -367,6 +369,15 @@ A rotated solver address makes this stream go quiet rather than wrong, so a run 
 no payouts means an address, not the market. `maintenance/verify_registry.py` checks it, and
 `00_listen_fomo.py` prints `sells with no payout seen` for the same reason.
 
+### Hyperliquid
+
+Run [`07_listen_hyperliquid_trades.py`](../scripts/07_listen_hyperliquid_trades.py) for the perps
+and [`08_listen_hyperliquid_margin.py`](../scripts/08_listen_hyperliquid_margin.py) for the cash
+moving in and out through Relay. HyperCore streams only from Hyperliquid's own WebSocket, so both
+subscribe there, and both look each account up on the info node in `HYPERLIQUID_MAINNET_INFO`, the
+one endpoint they read from `.env`. The rules they follow, and what they were measured to catch, are
+in [`08-perps.md`](08-perps.md).
+
 ### Measuring your own endpoints
 
 How well a transport is served is a property of the endpoint behind it as much as of the protocol.
@@ -375,7 +386,7 @@ the FOMO-keyed transports named, or all of them, at once on one event loop, keys
 transaction and log index on an EVM chain and by signature on Solana, and compares transports only
 against others on their own chain over the range all of them covered. The payout pair stays out of it: grouping
 is by chain, so the two Solana subjects would each be charged for rows the other was never
-subscribed to. Per transport it reports what it saw, how often it was first, its median and
+subscribed to. So do the two Hyperliquid transports, which have no second pipe to compare with. Per transport it reports what it saw, how often it was first, its median and
 90th-percentile lag behind whichever saw a trade soonest, and how many trades another transport on
 that chain caught and it did not. Run it against your own endpoints before committing to one.
 
@@ -410,12 +421,12 @@ That makes the join local and free, in both directions and by either route: hold
 id and match each fill against them. [`00_listen_fomo.py`](../scripts/00_listen_fomo.py) does exactly that while
 every chain is streaming, printing a filled buy together with the payment that bought it, and a
 payout together with the sell it settles or the cash it moved.
-[`07_trace_trade.py`](../scripts/07_trace_trade.py) does it after the fact in either direction and
+[`09_trace_trade.py`](../scripts/09_trace_trade.py) does it after the fact in either direction and
 by either route, taking a transaction hash, a Solana signature, an order id or an intent id and
 printing both legs. Nothing indexes a memo, so it reads the solvers' own recent transactions: a
 Relay payout under the solver's address, and for the intent route both the solver's address, which
 its payouts list under, and its USDC token account, which the payments into it list under. For a wallet rather than
-one trade, [`08_wallet.py`](../scripts/08_wallet.py) reads its past on one EVM chain, and
+one trade, [`10_wallet.py`](../scripts/10_wallet.py) reads its past on one EVM chain, and
 [`maintenance/active_wallets.py`](../scripts/maintenance/active_wallets.py) mines recorded runs
 for the addresses that keep trading, joining each one's two chains by the same order id.
 

@@ -11,7 +11,7 @@ see only that user's slice.
 
 Reference: docs/04-listening.md (Reading a bundle).
 
-    uv run scripts/09_split_bundle.py <chain> <tx hash> [address]
+    uv run scripts/11_split_bundle.py <chain> <tx hash> [address]
 """
 
 import contextlib

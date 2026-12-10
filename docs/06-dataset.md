@@ -14,15 +14,15 @@ came from can be read against each other without an offset in between.
 | `t` | float | seconds since this listener started, to a millisecond. Restarts at zero every run |
 | `at` | string | wall clock, ISO 8601 with a UTC offset. Use this to join anything outside the file |
 | `run` | string | the run that produced the row, matching the filename. Survives a concatenation |
-| `chain` | string | `SOL` for Solana; `RH`, `BSC`, `BASE`, `ETH`, `MON` or `ELY` for an EVM chain |
-| `kind` | string | `BUY` `SELL` `PAY` `SWAP` `FILL` `IN` `OUT` `OTHER`, defined in `shared/feed.py` |
+| `chain` | string | `SOL` for Solana; `RH`, `BSC`, `BASE`, `ETH`, `MON` or `ELY` for an EVM chain; `HL` for Hyperliquid |
+| `kind` | string | `BUY` `SELL` `PAY` `SWAP` `FILL` `PERP` `IN` `OUT` `OTHER`, defined in `shared/feed.py` |
 | `gave` | string | what left the wallet, as `<amount> <symbol>`, or one of the sentences below |
 | `got` | string | what arrived, same shape |
-| `who` | string | the wallet in full: a 0x address on an EVM chain, the same on all of them, base58 on Solana |
-| `app` | string | `fomo`, from the wallet's delegation. `eoa` on a buy delivered to a wallet with no delegation on that chain yet, kept because its order id matches a FOMO payment. Empty on `FILL`, which no chain attributes |
-| `note` | string | the venues a trade ran through, joined by `+` |
-| `where` | string | `blk <number>` on an EVM chain, `slot <number>` on Solana |
-| `key` | string | `<transaction>#<log index>` on an EVM chain, the signature on Solana |
+| `who` | string | the wallet in full: a 0x address on an EVM chain and on Hyperliquid, the same on all of them, base58 on Solana |
+| `app` | string | `fomo`, from the wallet's delegation, or on Hyperliquid from the account's approval of FOMO's builder. `eoa` on a buy delivered to a wallet with no delegation on that chain yet, kept because its order id matches a FOMO payment. Empty on `FILL`, which no chain attributes |
+| `note` | string | the venues a trade ran through, joined by `+`; on a `PERP` the market, with ` ?` after it when a fifth or more of the account's own orders over its last three days paid no builder, or when that history could not be read in time; `Relay` on a Hyperliquid `IN` or `OUT` |
+| `where` | string | `blk <number>` on an EVM chain, `slot <number>` on Solana, `ms <milliseconds>` on Hyperliquid: the time the fill or transfer happened |
+| `key` | string | `<transaction>#<log index>` on an EVM chain, the signature on Solana, `<transaction>#<trade id>` on a `PERP` and the transaction on a Hyperliquid `IN` or `OUT`. Both accounts of one fill can be FOMO's, so a `PERP` key can appear twice, once per `who` |
 | `order_id` | string | the id the trade's route writes on both chains: Relay's 32-byte order id as `0x…`, or the intent route's id as 19 characters, 7 hex, 7 hex and 3 hex joined by hyphens. Empty when the trade did not cross, `?` when a Relay fill's transaction could not be fetched or an intent trade's receipt held no id event for it. `?` is not an id and joins nothing. An intent trade whose receipt could not be fetched at all is counted and not recorded by the log listener, and swept again by the block listener |
 
 ## Amounts
@@ -86,6 +86,7 @@ it is reported as a settlement check under the table.
 |---|---|
 | Solana | swaps that never left it |
 | each EVM chain | crossing trades both ways: buys delivered there, sells swapped there |
+| Hyperliquid | perps fills, each FOMO side at its notional; rows marked `?` are counted beneath the table instead |
 | `chain unknown` | Solana payments whose delivery was not matched |
 
 A payment on an EVM chain that a Solana payout settles is cash moving to Solana, not a trade, so it
@@ -101,8 +102,9 @@ valued under `chain unknown`.
 payment carries an order id and an amount and no destination, so the destination is the delivery on
 the far side. With every EVM chain FOMO trades on listened to, a payment lands in this row when its
 far leg fell outside the run, when the run had a chain switched off, when the delivery is on a
-chain this repository does not read — the Hyperliquid perpetuals in FOMO's catalog are out of its
-scope ([`03-tokens-and-liquidity.md`](03-tokens-and-liquidity.md)) — or when it is a withdrawal:
+chain this repository does not read as a token chain — cash funding a perps account on Hyperliquid
+arrives there as a `send` with no order id, so it is an `IN` that joins nothing
+([`08-perps.md`](08-perps.md)) — or when it is a withdrawal:
 USDC paid by Relay's solver to a plain address on an EVM chain, with the order id in the calldata
 and no token bought. It is counted and named rather than dropped; every chain above it is a floor
 and this row a ceiling.

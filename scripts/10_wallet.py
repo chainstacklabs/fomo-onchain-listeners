@@ -12,7 +12,7 @@ zero because FOMO derives a fresh nonce namespace per operation. On BNB Smart Ch
 Ethereum and Monad other applications delegate to the same implementation, and they sponsor
 their operations through a paymaster, so an operation naming one is counted apart as not
 FOMO's. Every FOMO operation arrives as `executeBatch`, the wrapper the wallet runs, so that
-is what the operation column names; pass a transaction to 09_split_bundle.py to see the calls inside
+is what the operation column names; pass a transaction to 11_split_bundle.py to see the calls inside
 one, and which logs in a shared bundle belong to this wallet.
 
 One EVM chain at a time, named first, so the address is a 0x one. A FOMO wallet has the
@@ -20,7 +20,7 @@ same address on every EVM chain, so the same address can be read on each in turn
 no Solana equivalent and there
 cannot be: nothing marks a Solana account as FOMO's, because the co-signer identifies the
 transaction rather than the wallet. To follow a Solana wallet, pass its base58 address as a
-filter to 00_listen_fomo.py or 04_listen_solana_blocks.py, and use 07_trace_trade.py to
+filter to 00_listen_fomo.py or 04_listen_solana_blocks.py, and use 09_trace_trade.py to
 cross one trade between the chains.
 
 Both windows are read 10000 blocks per eth_getLogs, because an endpoint caps how many blocks
@@ -29,7 +29,7 @@ way a range read goes wrong, a load-balanced backend answering it short.
 
 Reference: docs/01-how-it-works.md (The wallet), docs/04-listening.md (Telling FOMO apart from everything else).
 
-    uv run scripts/08_wallet.py <chain> <0x address> [blocks]     default 50000 blocks
+    uv run scripts/10_wallet.py <chain> <0x address> [blocks]     default 50000 blocks
 """
 
 import datetime

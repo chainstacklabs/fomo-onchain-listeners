@@ -20,6 +20,7 @@ from typing import NamedTuple
 
 from shared import env
 from shared.evm import CHAINS
+from shared.hyperliquid import WEBSOCKET
 
 
 class Transport(NamedTuple):
@@ -31,6 +32,7 @@ class Transport(NamedTuple):
     what: str  # what it subscribes to, for the line a listener prints when it starts
     summary: str  # the trade-off between this transport and the others on its chain
     network: str = ""  # the key into shared/evm.py's CHAINS an EVM listener is bound to
+    stream: str = ""  # the stream subscribed to, when it is a public one rather than the endpoint in .env
 
 
 def evm_transports(network, chain):
@@ -86,14 +88,30 @@ TRANSPORTS = {
         what="both payout solvers, whole transactions",
         summary="Both payout solvers over Yellowstone gRPC. Needs a paid Geyser endpoint.",
     ),
+    "perps-ws": Transport(
+        module="07_listen_hyperliquid_trades",
+        chain="HL",
+        needs=("HYPERLIQUID_MAINNET_INFO",),
+        what="trades on every Hyperliquid market, FOMO accounts only",
+        summary="Hyperliquid's public trades feed; one approval lookup per new account on your info node.",
+        stream=WEBSOCKET,
+    ),
+    "margin-ws": Transport(
+        module="08_listen_hyperliquid_margin",
+        chain="HL",
+        needs=("HYPERLIQUID_MAINNET_INFO",),
+        what="Relay's solver and collector ledgers on Hyperliquid, FOMO accounts only",
+        summary="Deposits and withdrawals through Relay; one approval lookup per new account on your info node.",
+        stream=WEBSOCKET,
+    ),
 }
 
 # The name a chain goes by in a sentence, where the code a row is printed under would
 # read as shorthand.
-CHAIN_NAME = {chain.code: chain.name for chain in CHAINS.values()} | {"SOL": "Solana"}
+CHAIN_NAME = {chain.code: chain.name for chain in CHAINS.values()} | {"SOL": "Solana", "HL": "Hyperliquid"}
 
-# Two transports per subject: FOMO on each EVM chain, FOMO on Solana, and the payout
-# solvers on Solana. Each is read through two pipes, so picking between the pipes on one
+# Two transports per subject on Solana and the EVM chains: FOMO on each EVM chain, FOMO on
+# Solana, and the payout solvers on Solana. Each is read through two pipes, so picking between the pipes on one
 # subject is a question about an endpoint. The payout pair is prefixed for its subject
 # rather than for its chain, because what separates it from `sol-grpc` and `sol-blocks` is
 # not the chain — it is that it keys on the solver instead of on FOMO.
@@ -101,7 +119,11 @@ CHAIN_NAME = {chain.code: chain.name for chain in CHAINS.values()} | {"SOL": "So
 # compare_listeners groups by chain, which puts two subjects in one Solana group and would
 # charge each pipe for what the other saw. The payout pair stays out of it until that
 # grouping is by subject.
-COMPARABLE = tuple(name for name in TRANSPORTS if not name.startswith("payouts"))
+#
+# Hyperliquid has two subjects too, FOMO's perps and the margin moving in and out through
+# Relay, and one pipe each: Hyperliquid's own WebSocket is the only stream HyperCore has. With
+# nothing to compare either against, both stay out as well.
+COMPARABLE = tuple(name for name in TRANSPORTS if not name.startswith("payouts") and TRANSPORTS[name].chain != "HL")
 
 
 def listener(name, **extra):

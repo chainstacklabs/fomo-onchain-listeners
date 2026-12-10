@@ -3,7 +3,8 @@
 FOMO's onchain footprint is assembled from public standards and other parties' contracts, spread
 across chains that do two different jobs: Solana holds the cash, and the tokens live wherever they
 were issued — on Solana itself, or on one of the EVM chains Robinhood Chain, BNB Smart Chain, Base,
-Ethereum, Monad and Elysium.
+Ethereum, Monad and Elysium. Perpetual futures are a third job, and trade on Hyperliquid's own
+exchange, from an account at the user's EVM address; [`08-perps.md`](08-perps.md) covers them.
 
 ## What FOMO runs on
 
@@ -187,7 +188,7 @@ at least three of them carry FOMO flow, so nothing should be keyed on one router
 
 The listeners are in [`../scripts/`](../scripts/): `00_listen_fomo.py` for every chain in one feed,
 `01_listen_evm_logs.py` for every trade landing on one EVM chain, `04_listen_solana_blocks.py` for
-everything FOMO does on Solana alone, and `07_trace_trade.py` to join the two legs of one
+everything FOMO does on Solana alone, and `09_trace_trade.py` to join the two legs of one
 cross-chain trade.
 [`04-listening.md`](04-listening.md) explains what each vantage point sees.
 

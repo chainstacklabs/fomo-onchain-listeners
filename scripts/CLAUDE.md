@@ -59,11 +59,12 @@ somebody watching FOMO has to read:
 
 ## What the listeners share
 
-`00_listen_fomo.py` imports all six listeners rather than copying them — `01` through `06` — and
-`maintenance/compare_listeners.py` imports the ones that carry FOMO's own trades. Those are the
-only imports of one script by another.
+`00_listen_fomo.py` imports all eight listeners rather than copying them — `01` through `08` — and
+`maintenance/compare_listeners.py` imports the ones that carry FOMO's own trades and have a second
+pipe to be compared with, which leaves out `07`. Those are the only imports of one script by
+another.
 
-That makes `01` through `06` the single home of each transport's decoding, so a rule changes in one
+That makes `01` through `08` the single home of each transport's decoding, so a rule changes in one
 file and is tested in one file. Each of them exposes:
 
 ```python
@@ -93,9 +94,9 @@ with the same four arguments.
   emits the wallets carrying FOMO's delegation and nobody else's. On BNB Smart Chain, Base,
   Ethereum and Monad other applications share the delegation, and a deposit from an operation a
   paymaster paid for is theirs: it is counted, never emitted.
-- `kind` is `BUY`, `SELL`, `PAY`, `SWAP`, `FILL`, `IN`, `OUT`, or `OTHER`. `OTHER` means this
-  transport received the trade but cannot classify it, which is not the same as disagreeing about
-  it; `maintenance/compare_listeners.py` counts it as seen and leaves it out of the disagreement
+- `kind` is `BUY`, `SELL`, `PAY`, `SWAP`, `FILL`, `PERP`, `IN`, `OUT`, or `OTHER`. `OTHER` means
+  this transport received the trade but cannot classify it, which is not the same as disagreeing
+  about it; `maintenance/compare_listeners.py` counts it as seen and leaves it out of the disagreement
   tally. **A listener must never silently drop a transaction it received.** Doing so makes the
   feed look complete when it is not, and makes the transport look lossy when the endpoint is fine.
 
@@ -103,11 +104,11 @@ with the same four arguments.
 colour, the burst separators and the JSONL sidecar, and it decodes nothing — a listener hands it a
 `Trade` and it formats and records that. Widths are fixed once per run from the terminal size, so a
 row always wraps at the same place if it wraps at all. `feed.amount()` and `feed.short()` are
-public because `00` builds a join line out of the same pieces. Change a column there and all six
+public because `00` builds a join line out of the same pieces. Change a column there and all eight
 listeners change together.
 
-Because they are imported, `01` through `06` keep their entry point behind
-`if __name__ == "__main__":`, and so does `compare_listeners`. Scripts `07` through `09` and the
+Because they are imported, `01` through `08` keep their entry point behind
+`if __name__ == "__main__":`, and so does `compare_listeners`. Scripts `09` through `11` and the
 rest of `maintenance/` are never imported and run at module level.
 
 ## How a listener is laid out
@@ -133,6 +134,15 @@ route's, whose transfers no filter on FOMO can see. Their rows cannot be attribu
 own — `00` names a payout only when its id matches a sell it already saw. They reach those solvers
 over the same two pipes `03` and `04` reach the co-signer over; what differs is the wire, and `06`'s
 docstring names the three facts a Geyser update states differently.
+
+`07` and `08` read Hyperliquid, which streams only from its own public WebSocket, so the one
+endpoint they take from `.env` is an info node for the lookups, and the stream they subscribe to is
+recorded as `Transport.stream` for the line a listener opens with. Each has one pipe. `07` hears
+every trade on every market and keeps the sides of accounts that approved FOMO's builder; `08`
+hears Relay's two accounts there and keeps the transfers to and from those same accounts. What
+neither may print — a market's replay of its recent trades, a TWAP slice, Relay's own transfers —
+is counted. Both raise on 45 seconds without a message, since the feed has no replay to recover
+from. `shared/hyperliquid.py` holds their constants and pure rules.
 
 ## Before calling a script done
 

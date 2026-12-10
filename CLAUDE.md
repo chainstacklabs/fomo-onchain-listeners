@@ -1,13 +1,14 @@
 # fomo-onchain-listeners
 
 Reverse-engineer how the **FOMO** trading app works onchain, on **Solana** and on every EVM chain
-it trades on — **Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad and Elysium**. Two outputs, interleaved rather than sequential: a technical reference in `docs/`, and
+it trades on — **Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad and Elysium** — and on
+**Hyperliquid**, where its perpetual futures trade. Two outputs, interleaved rather than sequential: a technical reference in `docs/`, and
 standalone listeners and tools in `scripts/`. Every architectural claim is proven by a script that
 hits a node.
 
 - `README.md` — where a reader starts: the listener table, what each transport subscribes to, and
   the endpoints they need.
-- `docs/README.md` — the reference itself, numbered 01 to 07.
+- `docs/README.md` — the reference itself, numbered 01 to 08.
 - `scripts/CLAUDE.md` — how a script is laid out and what the listeners share. Read it before
   touching anything under `scripts/`.
 
@@ -37,7 +38,8 @@ hits a node.
   hiding the difference costs more readability than the duplication does. `shared/` still makes no
   requests: it can build the subscription, never send it.
 - **Listeners subscribe, never poll.** Push transports only: log and head subscriptions on the
-  EVM chains, gRPC or `blockSubscribe` on Solana. Where a chain offers more than one transport,
+  EVM chains, gRPC or `blockSubscribe` on Solana, the `trades` and ledger feeds on Hyperliquid's
+  own WebSocket. Where a chain offers more than one transport,
   there is one script per transport rather than a flag. The EVM chains share one script per
   transport, the chain named as its first argument, because their contracts are the same; what
   differs per chain is one row of `scripts/shared/evm.py`'s `CHAINS`, earned by

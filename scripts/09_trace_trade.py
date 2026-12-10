@@ -48,7 +48,7 @@ Reference: docs/04-listening.md (Joining the two legs), docs/05-crossing.md (Fol
 A `handleOps` bundle carries several users, so a transaction holding more than one deposit
 names a transaction and not a trade: the first is followed and the count is printed.
 
-    uv run scripts/07_trace_trade.py <chain> <tx hash | signature | order id | intent id> [minutes]     default 5
+    uv run scripts/09_trace_trade.py <chain> <tx hash | signature | order id | intent id> [minutes]     default 5
 """
 
 import sys

@@ -2,8 +2,9 @@
 
 The kinds a listener emits are defined here, once, because listeners that disagree about
 what a word means cannot be read side by side. Which chain produces which is a fact about
-how FOMO uses that chain: Solana holds the cash, the EVM chains hold the tokens, and only
-the EVM chain a token lives on names it at the moment it is bought.
+how FOMO uses that chain: Solana holds the cash, the EVM chains hold the tokens, only
+the EVM chain a token lives on names it at the moment it is bought, and Hyperliquid holds
+the perpetual futures and the margin behind them.
 
   BUY      EVM    a token delivered by one of the two routes across chains: out of
                   Relay's executor, or by the intent route's relayer. The first moment
@@ -17,16 +18,23 @@ the EVM chain a token lives on names it at the moment it is bought.
   SWAP     SOL    a trade that stayed on one chain: the wallet gave one asset and
                   received another, with neither route involved
   IN/OUT   SOL    a plain token movement into or out of a wallet
+           HL     cash into or out of a perps account through Relay, from 08: a deposit the
+                  solver sent, or a withdrawal the user sent to Relay's collector
   FILL     SOL    a solver paying out a sell made on another chain, from 05 and 06. Its recipient
                   and id are readable; which application it belongs to is not, so only a
                   feed watching both chains can call one of these FOMO's
+  PERP     HL     one side of a perpetual-futures fill on Hyperliquid, from 07: the account
+                  that placed it gave cash and got the contract on a buy, and the reverse on a
+                  sell. Whether it opened or closed a position is the account's business and not
+                  in the trade
   OTHER    SOL    received but not classifiable: nothing the wallet owns changed, so
                   there is no amount to read and no side to take. Emitted with its
                   signature rather than dropped, because a feed that quietly omits a
                   transaction it received looks complete when it is not
 
 `shared/solana.py` decides which of the Solana kinds a transaction is; on an EVM chain
-each kind has its own log shape and the listener that reads it decides.
+each kind has its own log shape and the listener that reads it decides; on Hyperliquid the
+feed a row came from does.
 
 A complete row is 240 columns wide. A wallet is 44 characters, an EVM transaction 66,
 a Solana signature 88, and padding every field to its worst case spends another 60 on air.
@@ -89,7 +97,8 @@ REPEAT = 40  # rows between reprints of the header, so a burst cannot scroll it 
 # what the eye looks for first, and leaves the width for what has to be read.
 KINDS = {"BUY": "32", "SELL": "31", "SWAP": "36", "PAY": "33", "IN": "32", "OUT": "31", "OTHER": "2"}
 KINDS["FILL"] = "32"
-CHAINS = {"RH": "35", "BSC": "33", "BASE": "36", "ETH": "37", "MON": "95", "ELY": "92", "SOL": "34"}
+KINDS["PERP"] = "96"
+CHAINS = {"RH": "35", "BSC": "33", "BASE": "36", "ETH": "37", "MON": "95", "ELY": "92", "SOL": "34", "HL": "94"}
 CHAIN_WIDTH = max(map(len, CHAINS))  # the widest code, so "BASE" is never cut to "BA…"
 DIM = "2"
 NOMINAL = {"gave": 16, "got": 19, "who": 11, "note": 10, "where": 10, "key": 15}
@@ -97,12 +106,12 @@ NOMINAL = {"gave": 16, "got": 19, "who": 11, "note": 10, "where": 10, "key": 15}
 MEANING = {
     "time": "seconds since this listener started",
     "ch": "the chain: SOL for Solana, the others in shared/evm.py",
-    "kind": "BUY SELL SWAP PAY FILL IN OUT OTHER",
+    "kind": "BUY SELL SWAP PAY FILL PERP IN OUT OTHER",
     "gave": "what left the wallet",
     "got": "what arrived, big figures scaled: 1.752M",
     "wallet": "the user; … means cut, the sidecar has it whole",
-    "venue": "the pool or router the trade ran through",
-    "where": "block on an EVM chain, slot on Solana",
+    "venue": "the pool or router, or the market on Hyperliquid",
+    "where": "block on an EVM chain, slot on Solana, ms on Hyperliquid",
     "trade": "transaction#log, or the Solana signature",
 }
 JOINED = "this trade's other leg, and how long ago it went past"
@@ -170,7 +179,7 @@ def short(value):
 
 
 def place(where):
-    """`blk 1234567` -> `b1234567`, `slot 298431027` -> `s298431027`."""
+    """`blk 1234567` -> `b1234567`, `slot 298431027` -> `s298431027`, `ms 1796…` -> `m1796…`."""
     word, _, number = where.partition(" ")
     return f"{word[:1]}{number}" if number else where
 
