@@ -17,13 +17,13 @@ the intent route where `evmChains` says it is deployed and nowhere else, and its
 symbol and scale `evmChains` records. The market survey
 and offchain sections are descriptive and are not checked. Set SOLANA_MAINNET_HTTPS and the
 Solana entries are checked too: the co-signer is still busy, every router FOMO uses
-is still an executable program, and both routes' solvers are still paying out with memos.
-Relay publishes its solvers per chain, and the ones the payout and margin listeners read
-must be exactly that list, on Solana and on Hyperliquid alike. Set
+is still an executable program, and both routes' solvers are still paying out with memos. Set
 HYPERLIQUID_MAINNET_INFO and so are Hyperliquid's: the referral code still belongs to FOMO's
 referrer, the accounts it referred most still approve the builder at the recorded cap, an order
 of theirs still names the builder at a fee inside that cap, the builder has been paid fees, and
-Relay's solver and collector still move cash in and out.
+Relay's solver and collector still move cash in and out. With or without either endpoint,
+Relay publishes its solvers per chain, and the ones the payout and margin listeners read
+must be exactly that list, on Solana and on Hyperliquid alike.
 
 A failure means the registry is stale, not that the chain is broken. Fix the file, using
 event_inventory.py to find what replaced the missing piece.
@@ -310,16 +310,6 @@ else:
         memos >= 4,
         f"{memos} of the last 8 carried a memo — solvers rotate, re-verify the address",
     )
-    check(
-        "shared/solana.py reads the registry's Relay solvers",
-        (settlement["solver"], *settlement["standbySolvers"]) == SOLANA_SOLVERS,
-    )
-    relay_listed = relay_solvers(RELAY_SOLANA)
-    check(
-        "Relay lists exactly the Solana solvers 05 and 06 read",
-        relay_listed == set(SOLANA_SOLVERS),
-        f"Relay adds {sorted(relay_listed - set(SOLANA_SOLVERS))}, drops {sorted(set(SOLANA_SOLVERS) - relay_listed)}",
-    )
     # The intent route's solver, the same claim: still signing transfers whose memo goes
     # through the route's own memo program, which shared/solana.py has to know to read it.
     intent = sol["intent"]
@@ -404,16 +394,6 @@ else:
     solver = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_SOLVER, "startTime": since})
     deposits = sum(x["delta"].get("type") == "send" and x["delta"].get("user") == RELAY_SOLVER for x in solver)
     check("Relay's solver sent deposits in the last hour", deposits > 0, f"{deposits} — re-verify the address")
-    check(
-        "shared/hyperliquid.py follows the registry's Relay solvers",
-        (RELAY_SOLVER, *entry["relayStandbySolvers"]["addresses"]) == RELAY_SOLVERS,
-    )
-    relay_listed = relay_solvers(RELAY_HYPERLIQUID)
-    check(
-        "Relay lists exactly the Hyperliquid solvers 08 follows",
-        relay_listed == set(RELAY_SOLVERS),
-        f"Relay adds {sorted(relay_listed - set(RELAY_SOLVERS))}, drops {sorted(set(RELAY_SOLVERS) - relay_listed)}",
-    )
     collector = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_COLLECTOR, "startTime": since})
     taken = sum(x["delta"].get("destination") == RELAY_COLLECTOR for x in collector)
     passed = sum(x["delta"].get("destination") == RELAY_SOLVER for x in collector)
@@ -428,6 +408,31 @@ else:
         units |= listed(hl(HYPERLIQUID, market_meta(venue)), names)
     unnamed = sorted(coin for coin, unit in units.items() if unit == "?")
     check(f"every one of {len(units)} markets names its collateral", not unnamed, f"{unnamed[:5]}")
+
+# Relay's solver lists need no node: Relay publishes them, and the rest is this repository
+# agreeing with itself. So they run with or without the endpoints above.
+print("\n-- Relay solvers --")
+settlement = reg["solana"]["settlement"]
+check(
+    "shared/solana.py reads the registry's Relay solvers",
+    (settlement["solver"], *settlement["standbySolvers"]) == SOLANA_SOLVERS,
+)
+relay_listed = relay_solvers(RELAY_SOLANA)
+check(
+    "Relay lists exactly the Solana solvers 05 and 06 read",
+    relay_listed == set(SOLANA_SOLVERS),
+    f"Relay adds {sorted(relay_listed - set(SOLANA_SOLVERS))}, drops {sorted(set(SOLANA_SOLVERS) - relay_listed)}",
+)
+check(
+    "shared/hyperliquid.py follows the registry's Relay solvers",
+    (RELAY_SOLVER, *reg["hyperliquid"]["relayStandbySolvers"]["addresses"]) == RELAY_SOLVERS,
+)
+relay_listed = relay_solvers(RELAY_HYPERLIQUID)
+check(
+    "Relay lists exactly the Hyperliquid solvers 08 follows",
+    relay_listed == set(RELAY_SOLVERS),
+    f"Relay adds {sorted(relay_listed - set(RELAY_SOLVERS))}, drops {sorted(set(RELAY_SOLVERS) - relay_listed)}",
+)
 
 print(f"\n{ok} passed, {bad} failed")
 raise SystemExit(1 if bad else 0)

@@ -520,7 +520,7 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
                 return False
             op_logs, deposit_logs, fill_logs, swap_logs, native_logs, intent_logs = logs
             # A native transfer the chain logs as a `Transfer` matches the fill filter by topic
-            # alone. It is not a token, and on Arc it repeats the cash the token's log carries.
+            # alone. It is not a token: on Arc it is cash, usually repeating the token's own log.
             logged_native = sum(1 for log in fill_logs if log["address"].lower() == NATIVE_LOG)
             fill_logs = [log for log in fill_logs if log["address"].lower() != NATIVE_LOG]
             counts["user operations"] += len(op_logs)

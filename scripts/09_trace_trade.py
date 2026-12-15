@@ -69,6 +69,7 @@ from shared.evm import (
     INTENT_ID,
     INTENT_SENT,
     NATIVE_DEPOSIT,
+    NATIVE_LOG,
     ROUTERS,
     SYMBOL,
     TRANSFER,
@@ -366,10 +367,13 @@ def show_solana(signature, tx, amount):
 def show_evm(tx_hash):
     print(f"\n  filled on {here.name}   {tx_hash}")
     receipt = w3.eth.get_transaction_receipt(tx_hash)
-    for log in receipt["logs"]:
-        if topic(log) != TRANSFER:
-            continue
-        if topic(log, 1) not in EXECUTOR_TOPICS:
+    sent = [log for log in receipt["logs"] if topic(log) == TRANSFER and topic(log, 1) in EXECUTOR_TOPICS]
+    # A chain that logs native transfers repeats a USDC transfer on Arc as the native asset;
+    # that copy is skipped. A plain native send has no token log beside it, and is shown.
+    by_token = {topic(log, 2) for log in sent if log["address"].lower() != NATIVE_LOG}
+    for log in sent:
+        native = log["address"].lower() == NATIVE_LOG
+        if native and topic(log, 2) in by_token:
             continue
         recipient = Web3.to_checksum_address("0x" + topic(log, 2)[-40:])
         # The executor also moves tokens through pools on its way; only a delegated
@@ -377,7 +381,7 @@ def show_evm(tx_hash):
         code = "0x" + w3.eth.get_code(recipient).hex().removeprefix("0x")
         if not code.startswith(DELEGATION):
             continue
-        symbol, decimals = token(Web3.to_checksum_address(log["address"]))
+        symbol, decimals = (here.native, 18) if native else token(Web3.to_checksum_address(log["address"]))
         raw = int(log["data"].hex().removeprefix("0x") or "0", 16)
         shown = f"{raw / 10**decimals:.6f} {symbol}" if decimals is not None else f"? {raw} raw, {symbol}"
         print(f"    delivered      {shown}  ({log['address']})")

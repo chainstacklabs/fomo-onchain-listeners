@@ -29,8 +29,9 @@ def wallet_shaped(arg):
 
 
 def host(url):
-    """The host of an endpoint, which is the only part worth printing: the path is a key."""
-    return url.split("://")[-1].split("/")[0]
+    """The host of an endpoint, which is the only part worth printing: the path is a key, and a
+    username and password can sit in front of the host."""
+    return url.split("://")[-1].split("/")[0].rpartition("@")[2]
 
 
 def evm_chain():

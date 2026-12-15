@@ -11,6 +11,7 @@ every uncaught exception, and `redact()` applies it to an error a caller prints 
 """
 
 import os
+import re
 import sys
 import traceback
 
@@ -19,12 +20,39 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+SCHEMES = ("http://", "https://", "ws://", "wss://")
+SECRET_NAMES = ("TOKEN", "KEY", "SECRET", "PASSWORD")
+
+
+def _secrets():
+    """(endpoint, what to print instead) for every endpoint in the environment, then every
+    piece of one a client prints on its own, then every token: longest first within each.
+
+    A client that fails before it has a reply does not print the URL it was given: requests
+    reports the host in one field and the path, which is the key, in another. So the key is
+    cut wherever it appears, and so are a username and password written into the URL.
+    """
+    endpoints, pieces = {}, set()
+    for name, value in os.environ.items():
+        if value.startswith(SCHEMES):
+            scheme, rest = value.split("://", 1)
+            netloc, _, path = rest.partition("/")
+            userinfo, _, hostport = netloc.rpartition("@")
+            endpoints[value] = f"{scheme}://{hostport}/…"
+            pieces |= {userinfo, *userinfo.split(":")}
+            pieces |= {part for part in re.split(r"[/?&=#]", path) if len(part) >= 16}
+        elif any(word in name.upper() for word in SECRET_NAMES):
+            pieces.add(value)
+    pieces = sorted((piece for piece in pieces if len(piece) >= 8), key=len, reverse=True)
+    whole = sorted(endpoints.items(), key=lambda pair: len(pair[0]), reverse=True)
+    return [*whole, *((piece, "…") for piece in pieces)]
+
+
 def redact(text):
-    """`text` with every endpoint in the environment cut down to its scheme and host."""
-    endpoints = [value for value in os.environ.values() if value.startswith(("http://", "https://", "ws://", "wss://"))]
-    for value in sorted(endpoints, key=len, reverse=True):
-        scheme, rest = value.split("://", 1)
-        text = text.replace(value, f"{scheme}://{rest.split('/')[0]}/…")
+    """`text` with every endpoint in the environment cut down to its scheme and host, and its
+    key, credentials and tokens cut wherever else they appear."""
+    for secret, shown in _secrets():
+        text = text.replace(secret, shown)
     return text
 
 

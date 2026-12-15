@@ -180,11 +180,15 @@ Chain every V4 pool lives inside one pool manager, `0x8366a39C…` rather than U
 singleton address.
 
 A `Transfer` filtered by topic alone also matches the native asset where a chain logs native
-transfers (EIP-7708): each one is a `Transfer` from `0xffff…fffe`, an address with no code, so asking
-it for `decimals()` returns nothing at all. Arc logs every USDC movement twice, once from the token
-and once from there, and Ethereum adopts the same logs with its Glamsterdam fork. Skip that address
-in both `Transfer` filters: read as a token it is a lookup that never answers, and read beside a
-payment it makes the payment look like a sale. The listeners count those logs and decode none.
+transfers (EIP-7708): each one is a `Transfer` from `0xffff…fffe`, an address with no code, so
+asking it for `decimals()` returns nothing at all. Ethereum adopts the same logs with its
+Glamsterdam fork. On Arc, whose native asset is USDC, a transfer through the token is logged twice,
+once from the token and once from there, and a plain native send is logged from there alone. Skip
+that address in both `Transfer` filters: read as a token it is a lookup that never answers, and read
+beside a payment it makes the payment look like a sale. The listeners count those logs and decode
+none. A buy fill is an ERC-20 `Transfer`, so a plain native send out of Relay's executor is not one,
+on Arc as on the chains that log no native transfers at all: it is cash arriving, not a token
+bought.
 
 Check that a log has topics before reading `topics[0]`. An anonymous event carries none, and the 0x
 Settler in FOMO's route emits them — rarely inside a bundle, steadily on its own address — so a
@@ -484,11 +488,12 @@ amount and order id for every one, with gRPC ahead by a median of 0.33 s. 159 of
 native SOL rather than a token.
 
 Arc was added on 2026-12-15. Over two hours its operations contract carried 9 operations, all 7 from
-wallets carrying FOMO's delegation submitted by the `0x4337…` fleet with no paymaster. That every
-USDC movement on Arc is logged twice, once from the token and once from `0xffff…fffe` at eighteen
-decimals, was read off the receipts of FOMO deposits that day. Over twelve hours, 272 of those
-native logs touched Relay's executor. Both EVM transports were run alone on Arc and checked against
-`eth_getLogs` over the same blocks.
+wallets carrying FOMO's delegation submitted by the `0x4337…` fleet with no paymaster. That a USDC
+transfer through the token on Arc is also logged from `0xffff…fffe` at eighteen decimals was read
+off the receipts of FOMO deposits that day. Over twelve hours, Relay's executor sent USDC 209 times:
+126 through the token and 83 as plain native sends, logged from `0xffff…fffe` alone. None of the 209
+reached a wallet carrying FOMO's delegation. Both EVM transports were run alone on Arc and checked
+against `eth_getLogs` over the same blocks.
 
 The intent route and Elysium were added on 2026-11-09, Elysium's launch day. A ten-minute recording
 of Robinhood Chain, BNB Smart Chain, Elysium and Solana that day held 710 FOMO payments on Solana

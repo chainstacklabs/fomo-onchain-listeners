@@ -599,7 +599,7 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
                         venue_in_tx[tx].append((int(log["logIndex"], 16), VENUES[log["topics"][0]]))
                     elif log["address"].lower() == NATIVE_LOG:
                         # The native asset's own log of a transfer the fill and sold filters
-                        # match by topic alone: not a token, and on Arc a repeat of the cash.
+                        # match by topic alone: not a token, and on Arc cash, often a repeat.
                         counts["native transfers the chain logs, not read"] += 1
                     elif kind == "sold":
                         if log["address"].lower() not in here.cash:

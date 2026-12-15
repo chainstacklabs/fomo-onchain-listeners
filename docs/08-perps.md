@@ -140,11 +140,12 @@ prints in `trades` like any other fill, and pays no builder fee. Orders that hav
 limit orders and untriggered stop-losses, are never in `trades` at all.
 
 [`08_listen_hyperliquid_margin.py`](../scripts/08_listen_hyperliquid_margin.py) listens to the
-margin. `userNonFundingLedgerUpdates` on Relay's solver and on its collector, two of the ten
+margin. `userNonFundingLedgerUpdates` on Relay's three solvers and on its collector, four of the ten
 accounts a connection may follow, carry every deposit and every withdrawal, and the same
-`approvedBuilders` lookup on the counterparty keeps FOMO's. Over six hours on 2026-12-10 the two
-ledgers held user sends, the collector's batched `internalTransfer`s to the solver, and one bridge
-`deposit`; the batches are Relay's own and counted, and so is any entry that is not a transfer.
+`approvedBuilders` lookup on the counterparty keeps FOMO's. Over six hours on 2026-12-10 the first
+solver's and the collector's ledgers held user sends, the collector's batched `internalTransfer`s to
+the solver, and one bridge `deposit`; the batches are Relay's own and counted, and so is any entry
+that is not a transfer.
 
 ### How well it works
 

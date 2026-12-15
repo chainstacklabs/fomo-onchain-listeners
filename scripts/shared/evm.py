@@ -151,10 +151,11 @@ DEPOSIT = "0x49fed1d0b752ce30eee63c7a81133f3363b532fec5d4d7dd1ccfd005de4555e1"
 NATIVE_DEPOSIT = "0x8032066556caf3967d8fec4ad22a2d9e1e9576556b2903a0fcd5b1fd201e3477"
 TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 # EIP-7702's sibling EIP-7708: a chain that logs native transfers writes each one as a `Transfer`
-# from this address, which holds no code. Arc does it today, where every USDC movement is logged
-# twice, once by the token and once from here; Ethereum does from its Glamsterdam fork. The
-# listeners read tokens, so a log from here is counted and never decoded as one: asking it for
-# `decimals()` returns nothing, and on Arc it would repeat a payment as a sale.
+# from this address, which holds no code. Arc does it today, where a USDC transfer through the token
+# is logged twice, once by the token and once from here, and a plain native send from here alone;
+# Ethereum does from its Glamsterdam fork. The listeners read tokens, so a log from here is counted
+# and never decoded as one: asking it for `decimals()` returns nothing, and on Arc it would repeat
+# a payment as a sale. A native send is cash, not a token bought, as on every chain that logs none.
 NATIVE_LOG = "0xfffffffffffffffffffffffffffffffffffffffe"
 V4_SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"
 VENUES = {
