@@ -91,7 +91,7 @@ from shared.solana import (
     KNOWN,
     MEMO_PROGRAMS,
     RELAY_DEPOSIT,
-    SETTLEMENT_SOLVER,
+    RELAY_SOLVERS,
     TX_VERSION,
     mint_name,
     payment_id,
@@ -123,13 +123,25 @@ minutes = int(sys.argv[2]) if len(sys.argv) > 2 else 5
 PAGES = 20
 
 
+def post(url, body, timeout=60):
+    """The decoded reply to one JSON-RPC request, or an error naming the HTTP status.
+
+    A node that refuses the key answers 401 with no JSON at all, and reading that body as
+    JSON fails with a decoding error that says nothing about the key.
+    """
+    reply = requests.post(url, json=body, timeout=timeout)
+    if not reply.ok:
+        raise RuntimeError(f"HTTP {reply.status_code} from {cli.host(url)}")
+    return reply.json()
+
+
 def batch(url, calls):
     """One JSON-RPC batch. `calls` are (method, params); replies come back in order."""
     out = []
     for start in range(0, len(calls), 100):
         chunk = calls[start : start + 100]
         body = [{"jsonrpc": "2.0", "id": i, "method": m, "params": p} for i, (m, p) in enumerate(chunk)]
-        replies = requests.post(url, json=body, timeout=120).json()
+        replies = post(url, body, 120)
         by_id = {r["id"]: r.get("result") for r in replies}
         out += [by_id.get(i) for i in range(len(chunk))]
     return out
@@ -181,7 +193,7 @@ def order_from_solana(signature):
         "method": "getTransaction",
         "params": [signature, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": TX_VERSION}],
     }
-    tx = requests.post(SOLANA, json=body, timeout=60).json().get("result")
+    tx = post(SOLANA, body).get("result")
     if not tx:
         return "", None
     for instruction in tx["transaction"]["message"]["instructions"]:
@@ -205,21 +217,13 @@ def recent_signatures(address, noun):
     seen, before, reached = [], None, False
     cutoff = time.time() - minutes * 60
     for _ in range(PAGES):
-        page = (
-            requests.post(
-                SOLANA,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "getSignaturesForAddress",
-                    "params": [address, {"limit": 1000, "before": before}],
-                },
-                timeout=90,
-            )
-            .json()
-            .get("result")
-            or []
-        )
+        call = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "getSignaturesForAddress",
+            "params": [address, {"limit": 1000, "before": before}],
+        }
+        page = post(SOLANA, call, 90).get("result") or []
         if not page or page[-1]["signature"] == before:
             reached = True  # the address has no older history left to read
             break
@@ -268,8 +272,8 @@ def memo_ids(tx):
 
 
 def find_solana_settlement(order_id):
-    """Search the solver's recent payouts for the one whose memo is this order id."""
-    seen = recent_signatures(SETTLEMENT_SOLVER, "payouts")
+    """Search Relay's solvers' recent payouts for the one whose memo is this order id."""
+    seen = [s for solver in RELAY_SOLVERS for s in recent_signatures(solver, f"payouts from {solver[:6]}…")]
     options = {"encoding": "jsonParsed", "maxSupportedTransactionVersion": TX_VERSION}
     for start in range(0, len(seen), 100):
         chunk = seen[start : start + 100]
@@ -430,13 +434,13 @@ USDC = next(mint for mint, name in KNOWN.items() if name == "USDC")
 def evm_rpc(method, params):
     """One JSON-RPC call to the EVM endpoint; None on an error."""
     body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
-    return requests.post(EVM, json=body, timeout=60).json().get("result")
+    return post(EVM, body).get("result")
 
 
 def fetch_solana(signature):
     options = {"encoding": "jsonParsed", "maxSupportedTransactionVersion": TX_VERSION}
     body = {"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": [signature, options]}
-    return requests.post(SOLANA, json=body, timeout=60).json().get("result")
+    return post(SOLANA, body).get("result")
 
 
 def intent_memos(tx):
@@ -513,7 +517,7 @@ def find_intent_solana(intent):
         "method": "getTokenAccountsByOwner",
         "params": [INTENT_SOLVER, {"mint": USDC}, {"encoding": "jsonParsed"}],
     }
-    accounts = [a["pubkey"] for a in requests.post(SOLANA, json=body, timeout=60).json()["result"]["value"]]
+    accounts = [a["pubkey"] for a in post(SOLANA, body)["result"]["value"]]
     seen = recent_signatures(INTENT_SOLVER, "intent-solver payouts")
     for account in accounts:
         seen += recent_signatures(account, "payments into the intent solver")

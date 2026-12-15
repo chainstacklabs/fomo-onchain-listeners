@@ -20,8 +20,8 @@ liquidity, volume and price change over several windows, holder and transaction 
 the price is read from, social links, an origin block naming the launchpad and its bonding-curve
 progress, and safety flags including mint and freeze authorities.
 
-The catalog spans Solana, Robinhood Chain, Base, Ethereum, BNB Smart Chain, Monad and Elysium, and
-every one of them carries FOMO trades. The app tells the server which of them its build understands;
+The catalog spans Solana, Robinhood Chain, Base, Ethereum, BNB Smart Chain, Monad, Elysium and Arc,
+and every one of them carries FOMO trades. The app tells the server which of them its build understands;
 the server decides everything else.
 
 ## Discovery is a server decision
@@ -84,6 +84,14 @@ with Aerodrome's pools on Base, Uniswap on Ethereum. The addresses are in
 The same shape again, quoted in USDC at six decimals, and its native asset is HYPE. FOMO's trades
 there run through Uniswap V4, V3 and V2 pools.
 
+### Arc
+
+The same shape, quoted in USDC, with one difference no other chain here has: **gas is paid in
+USDC**. The native balance and the USDC token at `0x3600…0000` are one balance, read at eighteen
+decimals natively and six through the token, so a native deposit and a token deposit of the same
+cash differ in scale by twelve orders of magnitude. FOMO's trades there run through Uniswap V4, V3
+and V2 pools.
+
 ### Solana
 
 **USDC is the quote asset**, at six decimals, and the liquidity is the ordinary Solana ecosystem,
@@ -106,6 +114,12 @@ answered `factory()` with Aerodrome's. Elysium's quote asset, from the 303 depos
 FOMO's delegation made into Relay over about 20 minutes on 2026-11-09, all of them USDC; its
 venues, from the swap event shapes inside the FOMO trades the listeners recorded there the same
 day.
+
+Arc's quote asset, from the 25 deposits wallets carrying FOMO's delegation made into Relay over six
+hours on 2026-12-15, all of them the USDC token; that the native balance is the same USDC at
+eighteen decimals, from the native and token balances of Relay's depository and solver the same day;
+its venues, from the swap event shapes inside all 30 FOMO buys and sells over the preceding twelve
+hours.
 
 Elysium's place in the catalog is read from the chain: FOMO's wallets traded tokens there from its
 mainnet launch on 2026-11-09, which the app can only do for tokens its catalog lists.

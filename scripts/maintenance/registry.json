@@ -824,6 +824,11 @@
     "wsolMint": "So11111111111111111111111111111111111111112",
     "settlement": {
       "solver": "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+      "standbySolvers": [
+        "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
+        "DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p"
+      ],
+      "standbyNote": "Relay lists these two beside `solver` as its Solana solvers (api.relay.link/chains, read 2026-12-15) and announced on 2026-11-19 that it would move a share of new Solana requests to the first. Neither had paid anything out by 2026-12-15: the first holds one empty USDC account, opened 2026-12-08, and the second has no transactions. 05 and 06 read them anyway.",
       "what": "Delivers the proceeds of a sell made on an EVM chain as USDC on Solana: a plain spl-token transfer into the seller's token account carrying the 32-byte Relay order id in an spl-memo.",
       "memoPrograms": [
         "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
@@ -949,6 +954,19 @@
       ],
       "intentRoute": true,
       "verifiedAt": "2026-11-09"
+    },
+    "arc": {
+      "chainId": 5042,
+      "native": "USDC",
+      "nativeNote": "Gas is USDC. The native balance and the ERC-20 at 0x3600\u2026 are one balance, at 18 and 6 decimals.",
+      "cash": [
+        {
+          "address": "0x3600000000000000000000000000000000000000",
+          "symbol": "USDC",
+          "decimals": 6
+        }
+      ],
+      "verifiedAt": "2026-12-15"
     }
   },
   "hyperliquid": {
@@ -973,6 +991,14 @@
       "address": "0xf70da97812cb96acdf810712aa562db8dfa3dbef",
       "what": "Relay's solver on Hyperliquid, the same address as intentLayer.solverTreasury. A deposit is its USDC send to the user's account. Serves every application Relay settles.",
       "verifiedAt": "2026-12-09"
+    },
+    "relayStandbySolvers": {
+      "addresses": [
+        "0xbbb119cbf0fee22994fb481eff31ec2977ebac0e",
+        "0xc1a6e71c0f69ad498aa4029bdf9f8cdba79f9678"
+      ],
+      "what": "The other two Hyperliquid solvers Relay lists (api.relay.link/chains, read 2026-12-15). The first sent deposits until 2026-08-04 and nothing since; the second moved cash twice, in April 2026. 08 follows both.",
+      "verifiedAt": "2026-12-15"
     },
     "relayCollector": {
       "address": "0x66cf0aace1b4e562593bec10ec7868fba9932224",

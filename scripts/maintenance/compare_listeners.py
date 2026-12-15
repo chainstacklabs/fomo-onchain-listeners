@@ -46,13 +46,16 @@ from pathlib import Path
 # listener modules imported by name below, so the path goes on before shared/ is imported.
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from shared import transports
+from shared import env, transports
 from shared.evm import CHAINS
 from shared.transports import CHAIN_NAME, COMPARABLE, TRANSPORTS
 
 # Each margin drops about three seconds' worth of blocks or slots from each end of the
-# common window rather than trusting its edges. Solana's slots are 0.4 s apart.
-MARGIN = {chain.name: max(1, round(3 / chain.block_seconds)) for chain in CHAINS.values()} | {"Solana": 8}
+# common window rather than trusting its edges. Solana's slots are 0.2 s apart, 0.4 s until
+# October 2026.
+SOLANA_SLOT_SECONDS = 0.2
+MARGIN = {chain.name: max(1, round(3 / chain.block_seconds)) for chain in CHAINS.values()}
+MARGIN["Solana"] = round(3 / SOLANA_SLOT_SECONDS)
 
 
 def chain_of(name):
@@ -167,7 +170,7 @@ async def main():
     outcomes = await asyncio.gather(*jobs, return_exceptions=True)
     for name, outcome in zip(names, outcomes, strict=True):
         if isinstance(outcome, Exception):
-            print(f"[{name} stopped: {type(outcome).__name__}: {outcome}]")
+            print(env.redact(f"[{name} stopped: {type(outcome).__name__}: {outcome}]"))
 
     for chain in CHAIN_NAME.values():
         here = [n for n in names if chain_of(n) == chain]

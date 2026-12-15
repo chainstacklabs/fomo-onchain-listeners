@@ -23,8 +23,8 @@ is the solver's own. On an EVM chain the subscriptions are on contracts and see 
 Solana the subscription is on a signer and sees only what FOMO signs.
 [`05-crossing.md`](05-crossing.md) describes both routes.
 
-Every EVM chain FOMO trades on — Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad and
-Elysium — runs Relay's contracts and the account layer at the same addresses, and the intent route's
+Every EVM chain FOMO trades on — Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium
+and Arc — runs Relay's contracts and the account layer at the same addresses, and the intent route's
 contract is at one address on Robinhood Chain, BNB Smart Chain, Base and Elysium, so everything below under **EVM
 chains** holds on each of them, and one listener reads any of them with the chain named.
 
@@ -179,6 +179,13 @@ venue with a shape not listed leaves the label empty rather than losing the trad
 Chain every V4 pool lives inside one pool manager, `0x8366a39C…` rather than Uniswap's canonical
 singleton address.
 
+A `Transfer` filtered by topic alone also matches the native asset where a chain logs native
+transfers (EIP-7708): each one is a `Transfer` from `0xffff…fffe`, an address with no code, so asking
+it for `decimals()` returns nothing at all. Arc logs every USDC movement twice, once from the token
+and once from there, and Ethereum adopts the same logs with its Glamsterdam fork. Skip that address
+in both `Transfer` filters: read as a token it is a lookup that never answers, and read beside a
+payment it makes the payment look like a sale. The listeners count those logs and decode none.
+
 Check that a log has topics before reading `topics[0]`. An anonymous event carries none, and the 0x
 Settler in FOMO's route emits them — rarely inside a bundle, steadily on its own address — so a
 decoder that indexes the first topic unconditionally dies on a real transaction rather than a
@@ -198,11 +205,13 @@ wallet is an ordinary keypair.
 same-chain trades together, because both are transactions FOMO signed. Ask for whole transactions
 rather than logs: the classification below reads balances, and a log line does not carry them.
 
-**Sell payouts.** Whole transactions mentioning either solver: Relay's,
-`F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, and the intent route's,
-`oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45`. The co-signer's filter cannot reach these — see
-below — and this one is not a FOMO feed, so a payout is FOMO's only by its id. `blockSubscribe`
-takes one account, so it is two subscriptions on one socket; gRPC takes both in one.
+**Sell payouts.** Whole transactions mentioning any solver: Relay's three —
+`F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, which has made every payout so far,
+`4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` and `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` —
+and the intent route's, `oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45`. The co-signer's filter cannot
+reach these — see below — and this one is not a FOMO feed, so a payout is FOMO's only by its id.
+`blockSubscribe` takes one account, so it is four subscriptions on one socket; gRPC takes all four
+in one.
 
 Both are the same subscription shape, differing only in the accounts named, and both are reachable
 over either Solana transport: `mentionsAccountOrProgram` on `blockSubscribe` and `account_include`
@@ -217,7 +226,9 @@ on Yellowstone gRPC match an account anywhere in a transaction, signer or not.
 > [!WARNING]
 > Ask for `maxSupportedTransactionVersion: 1`. FOMO's same-chain swaps are version-1 transactions,
 > and a request capped at 0 is refused every one of them — `getTransaction` errors, and
-> `blockSubscribe` delivers the payments and none of the swaps. Geyser applies no cap.
+> `blockSubscribe` sends any block holding one as `block: null` with
+> `{"UnsupportedTransactionVersion": 1}` beside it, payments and all. Count such a notification
+> rather than skipping it: it is a block the listener did not read. Geyser applies no cap.
 
 ### Reading a transaction
 
@@ -262,7 +273,7 @@ instead, and the recipient from the balance that grew.
 One thing the co-signer does not cover: the payout of a sell executed on an EVM chain. A solver
 signs and pays for that transfer, FOMO's co-signer appears nowhere in it, and a subscription
 filtered on the co-signer therefore never receives it. That payout has its own subscription, keyed
-on the two solvers —
+on the solvers —
 [`05_listen_relay_payouts_blocks.py`](../scripts/05_listen_relay_payouts_blocks.py) over
 WebSocket, [`06_listen_relay_payouts_grpc.py`](../scripts/06_listen_relay_payouts_grpc.py) over
 gRPC — and it is not a FOMO feed: Relay's solver serves every application and every origin chain
@@ -287,7 +298,7 @@ the feed to specific users.
 
 Every subscription above arrives over one of two pipes, and the pipes differ in what they carry and
 in how they fail. The subsections below are what `00` names on the command line: each EVM chain is
-`<chain>-logs` or `<chain>-blocks` — `rh`, `bsc`, `base`, `eth`, `monad`, `elysium` — Solana is
+`<chain>-logs` or `<chain>-blocks` — `rh`, `bsc`, `base`, `eth`, `monad`, `elysium`, `arc` — Solana is
 `sol-grpc` or `sol-blocks`, and the payouts are `payouts-blocks` or `payouts-grpc` — a third
 subject rather than a third Solana pipe, because it reads the solvers, not FOMO. Hyperliquid's two
 subjects, `perps-ws` and `margin-ws`, have one pipe each.
@@ -345,7 +356,7 @@ solvers:
 | [`05_listen_relay_payouts_blocks.py`](../scripts/05_listen_relay_payouts_blocks.py) | `blockSubscribe`, on a standard endpoint | the whole transaction, once the block is assembled |
 | [`06_listen_relay_payouts_grpc.py`](../scripts/06_listen_relay_payouts_grpc.py) | Yellowstone gRPC, a paid add-on | the whole transaction, pushed, nothing to fetch |
 
-Standalone either one prints every payout either solver makes on Solana, narrowing to recipients
+Standalone either one prints every payout any solver makes on Solana, narrowing to recipients
 given as arguments; [`00_listen_fomo.py`](../scripts/00_listen_fomo.py) runs one of them beside the
 other subjects and prints only the payouts whose id — Relay's order id or an intent id — matches a
 sell, or cash sent to Solana, that it sees on an EVM chain, counting the rest.
@@ -412,8 +423,10 @@ USDC into the seller's token account, so `getSignaturesForAddress` on the seller
 list it either — an SPL transfer names the token account, and `getTokenAccountsByOwner` is what
 turns a wallet into one. The solvers' addresses are in
 [`registry.json`](../scripts/maintenance/registry.json) under `solana.settlement` and
-`solana.intent`; Relay's solvers rotate the way the EVM chains' bundlers do, so re-check them rather
-than building an allowlist on them.
+`solana.intent`. Relay's solvers rotate the way the EVM chains' bundlers do, and Relay publishes
+the current set per chain at `api.relay.link/chains`; `verify_registry.py` fails when that set and the
+one the listeners read differ, so a new solver surfaces as a failed check rather than as a quiet
+afternoon of sells that never settled.
 The second memo a payout carries is a nonce whose first characters spell the unix time, not an
 application tag: there is nothing on this side to attribute with.
 
@@ -452,7 +465,9 @@ and event shapes are [`registry.json`](../scripts/maintenance/registry.json), re
 on 2026-10-30 by matching 21 Robinhood Chain fills to Solana deposits carrying the same order id:
 every one was a call to the new router ending in that id, delivered out of the new executor. The
 transaction version was read the same day off `getTransaction`, which refused every sampled swap
-at a cap of 0 and returned it at 1. The tenancy shares count three
+at a cap of 0 and returned it at 1. On 2026-12-15 a `blockSubscribe` on the co-signer capped at 0
+received 392 notifications in 25 seconds, 384 of them `block: null` with
+`{"UnsupportedTransactionVersion": 1}`. The tenancy shares count three
 separate populations, sampled over the operations contract's own traffic, addresses receiving
 executor fills, and depository deposits; the first was re-measured on 2026-09-08 over 600 blocks,
 where 246 of 247 operations came from wallets carrying FOMO's delegation. The sell payout was
@@ -467,6 +482,13 @@ The two payout transports were measured against each other on 2026-09-09, over 1
 Solana slots 445622460–445622934: both decoded the same 1,143 payouts, agreeing on kind, recipient,
 amount and order id for every one, with gRPC ahead by a median of 0.33 s. 159 of those payouts were
 native SOL rather than a token.
+
+Arc was added on 2026-12-15. Over two hours its operations contract carried 9 operations, all 7 from
+wallets carrying FOMO's delegation submitted by the `0x4337…` fleet with no paymaster. That every
+USDC movement on Arc is logged twice, once from the token and once from `0xffff…fffe` at eighteen
+decimals, was read off the receipts of FOMO deposits that day. Over twelve hours, 272 of those
+native logs touched Relay's executor. Both EVM transports were run alone on Arc and checked against
+`eth_getLogs` over the same blocks.
 
 The intent route and Elysium were added on 2026-11-09, Elysium's launch day. A ten-minute recording
 of Robinhood Chain, BNB Smart Chain, Elysium and Solana that day held 710 FOMO payments on Solana

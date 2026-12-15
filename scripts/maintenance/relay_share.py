@@ -545,8 +545,8 @@ def main():
         print(f"  against all of Relay               {(fomo_rh + fomo_solana) / total_usd * 100:.1f}%")
     print("\n  Both halves are measured on the chain the money left, against a denominator")
     print("  attested on Relay's. FOMO also trades on BNB Smart Chain, Base, Ethereum,")
-    print("  Monad and Elysium; deposits originating there are in the denominator and not")
-    print("  in FOMO's share, so this is a floor.")
+    print("  Monad, Elysium and Arc; deposits originating there are in the denominator and")
+    print("  not in FOMO's share, so this is a floor.")
 
 
 if __name__ == "__main__":

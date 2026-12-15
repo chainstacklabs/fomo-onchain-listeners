@@ -37,8 +37,15 @@ NATIVE_DEPOSIT_DISCRIMINATOR = bytes.fromhex("0d9e0ddf5fd51c06")
 # The other direction. A sell executed on an EVM chain pays out here, and a solver
 # signs that transfer rather than FOMO, so the co-signer is not in it and no listener
 # keyed on the co-signer receives it; `05` and `06` key on the solvers. The order id
-# travels in a memo.
-SETTLEMENT_SOLVER = "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe"
+# travels in a memo. Relay names three payout solvers here. Every payout so far has come from
+# the first; Relay added the other two in November 2026 and had moved no payout to them by
+# 2026-12-15. All three are read, because a payout from a solver nobody reads is a sell that
+# looks as if it never settled, and maintenance/verify_registry.py fails when Relay's list moves.
+RELAY_SOLVERS = (
+    "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+    "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
+    "DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p",
+)
 # The two SPL memo programs, and a third the intent route writes its ids through. A memo
 # sent through a program missing here is never read, and its payment reads as an OUT.
 MEMO_PROGRAMS = {
@@ -54,8 +61,8 @@ MEMO_PROGRAMS = {
 # contract emits on the EVM chain, so it joins the two legs the way a Relay order id does.
 INTENT_SOLVER = "oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45"
 INTENT_ID_SHAPE = re.compile(r"[0-9a-f]{7}-[0-9a-f]{7}-[0-9a-f]{3}")
-# Both solvers sign their own payouts; `05` and `06` read the two of them.
-SOLVERS = (SETTLEMENT_SOLVER, INTENT_SOLVER)
+# Every solver signs its own payouts; `05` and `06` read all of them.
+SOLVERS = (*RELAY_SOLVERS, INTENT_SOLVER)
 
 
 def payment_id(note):

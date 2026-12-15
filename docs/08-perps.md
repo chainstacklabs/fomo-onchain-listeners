@@ -73,7 +73,9 @@ Hyperliquid the deposit is a plain transfer of USDC (`send`) from Relay's solver
 which is the same address as its treasury on the EVM chains. A withdrawal is the user's own `send`
 to Relay's collector, `0x66cf…2224`, which passes what it gathers on to the solver in batches
 (`internalTransfer`). Both accounts serve every application Relay settles; on 2026-12-09 a 4-minute
-window had 13 of the solver's 58 deposits going to FOMO accounts.
+window had 13 of the solver's 58 deposits going to FOMO accounts. Relay lists two more solvers on
+Hyperliquid, `0xbbb1…ac0e` and `0xc1a6…9678`, which sent nothing in the 24 hours to 2026-12-15; the
+listener follows them too, so a deposit moved onto either is still heard.
 
 A deposit carries no Relay order id, so it cannot be joined to the payment that started it the way
 a buy on an EVM chain is joined to its payment on Solana. That payment is a `PAY` with no fill on any
@@ -175,6 +177,11 @@ with wallets is checked with the same wallets after the recording. The first 30 
 spent reading the market list and subscribing, are not held against it, and the check ends at the
 last fill a row names, since the recording does not say when the run stopped hearing.
 
+Two recordings of `07` on 2026-12-10, held against that day's file once it was published: of 173
+rows, 164 were confirmed outright, 6 confirmed though marked `?`, and the 3 the file does not hold
+were all marked `?`. Neither window held a fill the run never printed, over 95,000 dollars of
+notional between them.
+
 | Day | Notional | Builder fees | Accounts | The largest account |
 |---|---|---|---|---|
 | 2026-11-03 | 48M | 20k | 1,503 | 19.5% |
@@ -205,7 +212,9 @@ windows, with every counterparty looked up for its approval and its referral cod
 rules were measured over live runs of 4 to 20 minutes, each row checked against the account's own
 fills; the dead ends were each tried the same day. Which info requests a node answers was read
 on Chainstack's Hyperliquid node. `maintenance/verify_registry.py` re-checks the builder, its cap
-and fee, the referral code, Relay's two accounts and every market's collateral.
+and fee, the referral code, Relay's accounts, Relay's published list of its Hyperliquid solvers and
+every market's collateral. That list, and each listed solver's ledger history, was read on
+2026-12-15.
 
 From Hyperliquid's documentation, read on 2026-12-09: the meaning of the builder and sub-builder
 fields and their units, and the per-IP limits on connections, subscriptions, users and request

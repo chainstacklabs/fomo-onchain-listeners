@@ -21,8 +21,8 @@ never operated on that chain, and so carries no delegation there yet, is still n
 
 A sell joins the same way, from the other direction. Its payout on Solana is signed
 by a solver rather than by FOMO's co-signer — Relay's or the intent route's — so it
-arrives over a third subscription keyed on both solvers, carrying the id in a memo. That
-stream is every application the two solvers settle on Solana, not FOMO's alone, and
+arrives over a third subscription keyed on the solvers, carrying the id in a memo. That
+stream is every application the solvers settle on Solana, not FOMO's alone, and
 nothing in a payout says which application it belongs to — a payout is named here only
 when its id matches a sell this run sees on an EVM chain, before or after it. The rest
 are counted.
@@ -84,7 +84,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from shared import feed, transports
+from shared import env, feed, transports
 from shared.cli import wallet_shaped
 from shared.evm import CHAINS
 from shared.transports import TRANSPORTS
@@ -261,7 +261,7 @@ async def main():
     outcomes = await asyncio.gather(*(run(name) for name in picked), return_exceptions=True)
     for name, outcome in zip(picked, outcomes, strict=True):
         if isinstance(outcome, Exception):
-            print(f"[{name} stopped: {type(outcome).__name__}: {outcome}]")
+            print(env.redact(f"[{name} stopped: {type(outcome).__name__}: {outcome}]"))
 
     done()
     print(f"{seconds} s")

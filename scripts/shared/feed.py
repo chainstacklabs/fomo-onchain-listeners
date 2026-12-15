@@ -98,7 +98,17 @@ REPEAT = 40  # rows between reprints of the header, so a burst cannot scroll it 
 KINDS = {"BUY": "32", "SELL": "31", "SWAP": "36", "PAY": "33", "IN": "32", "OUT": "31", "OTHER": "2"}
 KINDS["FILL"] = "32"
 KINDS["PERP"] = "96"
-CHAINS = {"RH": "35", "BSC": "33", "BASE": "36", "ETH": "37", "MON": "95", "ELY": "92", "SOL": "34", "HL": "94"}
+CHAINS = {
+    "RH": "35",
+    "BSC": "33",
+    "BASE": "36",
+    "ETH": "37",
+    "MON": "95",
+    "ELY": "92",
+    "ARC": "93",
+    "SOL": "34",
+    "HL": "94",
+}
 CHAIN_WIDTH = max(map(len, CHAINS))  # the widest code, so "BASE" is never cut to "BA…"
 DIM = "2"
 NOMINAL = {"gave": 16, "got": 19, "who": 11, "note": 10, "where": 10, "key": 15}

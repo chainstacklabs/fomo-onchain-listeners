@@ -1,7 +1,7 @@
 # fomo-onchain-listeners
 
 Reverse-engineer how the **FOMO** trading app works onchain, on **Solana** and on every EVM chain
-it trades on — **Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad and Elysium** — and on
+it trades on — **Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium and Arc** — and on
 **Hyperliquid**, where its perpetual futures trade. Two outputs, interleaved rather than sequential: a technical reference in `docs/`, and
 standalone listeners and tools in `scripts/`. Every architectural claim is proven by a script that
 hits a node.
@@ -49,11 +49,6 @@ hits a node.
   Functional style, no classes unless they earn it. Solana scripts hit the JSON-RPC directly with
   `requests` — no `solders`/`solana` dependency unless something actually needs transaction
   construction.
-- **Ruff before a script is done.** `uvx ruff check scripts/` and `uvx ruff format scripts/`, both
-  clean; `.github/workflows/lint.yml` runs the same two on every pull request and every push to
-  `main`. No unused imports, no dead code, no leftover helper nobody calls, and no `noqa` that has
-  stopped suppressing anything. Blind `except` is allowed on purpose, because an odd token or a
-  flaky RPC call must degrade to a printed "?" rather than kill a listener mid-run.
 - **Never commit a real private key, endpoint credential, or `.env`.** `.env.example` carries
   names only, and `*.local.*` files are gitignored scratch.
 - **Conventional Commits**, on branch commits and PR titles alike: `<type>(<scope>): <summary>`,

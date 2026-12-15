@@ -3,7 +3,7 @@
 FOMO's onchain footprint is assembled from public standards and other parties' contracts, spread
 across chains that do two different jobs: Solana holds the cash, and the tokens live wherever they
 were issued — on Solana itself, or on one of the EVM chains Robinhood Chain, BNB Smart Chain, Base,
-Ethereum, Monad and Elysium. Perpetual futures are a third job, and trade on Hyperliquid's own
+Ethereum, Monad, Elysium and Arc. Perpetual futures are a third job, and trade on Hyperliquid's own
 exchange, from an account at the user's EVM address; [`08-perps.md`](08-perps.md) covers them.
 
 ## What FOMO runs on
@@ -145,7 +145,7 @@ route's solver with an **intent id** in a memo; on the EVM chain a relayer calls
 contract, which swaps from its own inventory and delivers the token. A sell runs the other way: the
 wallet sends the chain's native asset into that contract, and the solver pays USDC out on Solana
 with the same id. The contract is at one address on BNB Smart Chain, Robinhood Chain, Base and
-Elysium, and absent from Ethereum and Monad. [`05-crossing.md`](05-crossing.md) is the full account
+Elysium, and absent from Ethereum, Monad and Arc. [`05-crossing.md`](05-crossing.md) is the full account
 of both routes.
 
 ## Routing and venues
@@ -222,7 +222,10 @@ sponsored by one were all another application's. The Settler's share of the rout
 bundles. Elysium was probed the same way on 2026-11-09, its launch day: every contract present, 171
 of 172 senders through version 0.8 carrying the delegation, all of their operations submitted by the
 `0x4337…` fleet and none naming a paymaster. The intent route, its deployer and its creation dates
-were read the same day; [`05-crossing.md`](05-crossing.md) lists what.
+were read the same day; [`05-crossing.md`](05-crossing.md) lists what. Arc was probed on
+2026-12-15: every contract present but the intent route's, 131 of 300 recorded FOMO wallets
+carrying the delegation there, and all 7 operations from delegated wallets over two hours submitted
+by the `0x4337…` fleet with no paymaster.
 
 From FOMO's app. The offchain hosts, which price is quoted and which route the server chooses, and
 that the server returns a ready-to-sign transaction — app traffic, iOS v1.87.1, captured

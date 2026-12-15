@@ -71,10 +71,13 @@ A solver holds its own capital on the destination chain and is repaid after the 
 token inside the fill transaction itself rather than delivering from inventory, so the swap and the
 delivery are one atomic action and there is no earlier footprint to watch.
 
-On Solana every payout observed came from one address, `F7p3dFrjRTbt…`, and it looks nothing like
-an EVM fill: no router, no executor, no event, just an `spl-token` transfer with the order id in a
-memo beside it. Nothing in it names an application. Re-check the address rather than hardcoding it —
-[`04-listening.md`](04-listening.md) covers the subscription.
+On Solana Relay names three payout solvers. Every payout observed came from one of them,
+`F7p3dFrjRTbt…`; the other two, `4KdsvcEJ…` and `DNLbQ4t9…`, joined Relay's list in November 2026
+and had paid nothing out by 2026-12-15. A payout looks nothing like an EVM fill: no router, no
+executor, no event, just an `spl-token` transfer with the order id in a memo beside it. Nothing in it
+names an application. The payout listeners read all three solvers, and
+[`maintenance/verify_registry.py`](../scripts/maintenance/verify_registry.py) fails when Relay's list
+and theirs differ — [`04-listening.md`](04-listening.md) covers the subscription.
 
 The set is small and per-chain — the addresses filling on one chain are not the addresses filling on
 another, so a watchlist has to be built per chain by collecting the senders of executor transfers
@@ -223,8 +226,8 @@ word 2 of either call is the buyer was read off calls on all three chains, and t
 address and the creation transactions were read the same day. Every intent id seen had the 7-7-3
 shape. [`09_trace_trade.py`](../scripts/09_trace_trade.py) traced an intent buy from its id and an
 intent sell from its Elysium transaction, both legs each, the same day; a payment into the solver
-lists under its USDC token account and not under its address. The contract, both solvers and the
-four events are re-checked by
+lists under its USDC token account and not under its address. The contract, the intent solver and
+the four events are re-checked by
 [`maintenance/verify_registry.py`](../scripts/maintenance/verify_registry.py).
 
 From Relay's documentation and API. The order lifecycle, the oracle's part in reimbursing a solver,
@@ -232,4 +235,7 @@ and how a solver receives the order data behind an id — read from `docs.relay.
 `api.relay.link` on 2026-08-31. The sunset date and the successor are the `Sunset` and `Link`
 headers `/requests/v2` returned on 2026-11-01; it answered 404 on 2026-12-03, and `/requests/v3`
 answered without a key with a 400 naming the missing `x-api-key`. That `/requests/v2` returned no request for an intent id was read on
-2026-11-09. Nothing in this document decodes from either.
+2026-11-09. Relay's three Solana solvers are the list `api.relay.link/chains` returned on
+2026-12-15; that only `F7p3dFrjRTbt…` had paid out was read off all three addresses' signatures on
+Solana mainnet the same day, where `4KdsvcEJ…` held one empty USDC account opened on 2026-12-08 and
+`DNLbQ4t9…` had no transaction. Nothing in this document decodes from either.

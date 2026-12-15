@@ -17,7 +17,9 @@ the intent route where `evmChains` says it is deployed and nowhere else, and its
 symbol and scale `evmChains` records. The market survey
 and offchain sections are descriptive and are not checked. Set SOLANA_MAINNET_HTTPS and the
 Solana entries are checked too: the co-signer is still busy, every router FOMO uses
-is still an executable program, and both solvers are still paying out with memos. Set
+is still an executable program, and both routes' solvers are still paying out with memos.
+Relay publishes its solvers per chain, and the ones the payout and margin listeners read
+must be exactly that list, on Solana and on Hyperliquid alike. Set
 HYPERLIQUID_MAINNET_INFO and so are Hyperliquid's: the referral code still belongs to FOMO's
 referrer, the accounts it referred most still approve the builder at the recorded cap, an order
 of theirs still names the builder at a fee inside that cap, the builder has been paid fees, and
@@ -60,6 +62,7 @@ from shared.hyperliquid import (
     REFERRER,
     RELAY_COLLECTOR,
     RELAY_SOLVER,
+    RELAY_SOLVERS,
     SPOT_META,
     approval,
     collateral,
@@ -68,6 +71,7 @@ from shared.hyperliquid import (
     venues,
 )
 from shared.solana import MEMO_PROGRAMS, TX_VERSION
+from shared.solana import RELAY_SOLVERS as SOLANA_SOLVERS
 
 w3 = Web3(Web3.HTTPProvider(env.endpoint("ROBINHOOD_MAINNET_HTTPS")))
 # Read up front, so a missing variable stops the run before it prints half a report.
@@ -75,6 +79,18 @@ KNOWN_FOMO = env.endpoint("KNOWN_FOMO_WALLET")
 SOLANA = env.optional("SOLANA_MAINNET_HTTPS")
 HYPERLIQUID = env.optional("HYPERLIQUID_MAINNET_INFO")
 reg = json.loads((Path(__file__).parent / "registry.json").read_text())
+# Relay publishes the solvers it pays out from, per chain, at a keyless endpoint. A solver the
+# listeners do not read is a payout they never see, so the list is compared, not trusted.
+RELAY_CHAINS = "https://api.relay.link/chains"
+RELAY_SOLANA, RELAY_HYPERLIQUID = 792703809, 1337  # Relay's ids for the two chains
+
+
+def relay_solvers(chain_id):
+    """The solver addresses Relay lists for one chain, lowercased when they are 0x addresses."""
+    chains = requests.get(RELAY_CHAINS, timeout=30).json()["chains"]
+    solvers = next((c.get("solverAddresses") or [] for c in chains if c["id"] == chain_id), [])
+    return {a.lower() if a.startswith("0x") else a for a in solvers}
+
 
 ok = bad = 0
 
@@ -294,6 +310,16 @@ else:
         memos >= 4,
         f"{memos} of the last 8 carried a memo — solvers rotate, re-verify the address",
     )
+    check(
+        "shared/solana.py reads the registry's Relay solvers",
+        (settlement["solver"], *settlement["standbySolvers"]) == SOLANA_SOLVERS,
+    )
+    relay_listed = relay_solvers(RELAY_SOLANA)
+    check(
+        "Relay lists exactly the Solana solvers 05 and 06 read",
+        relay_listed == set(SOLANA_SOLVERS),
+        f"Relay adds {sorted(relay_listed - set(SOLANA_SOLVERS))}, drops {sorted(set(SOLANA_SOLVERS) - relay_listed)}",
+    )
     # The intent route's solver, the same claim: still signing transfers whose memo goes
     # through the route's own memo program, which shared/solana.py has to know to read it.
     intent = sol["intent"]
@@ -378,6 +404,16 @@ else:
     solver = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_SOLVER, "startTime": since})
     deposits = sum(x["delta"].get("type") == "send" and x["delta"].get("user") == RELAY_SOLVER for x in solver)
     check("Relay's solver sent deposits in the last hour", deposits > 0, f"{deposits} — re-verify the address")
+    check(
+        "shared/hyperliquid.py follows the registry's Relay solvers",
+        (RELAY_SOLVER, *entry["relayStandbySolvers"]["addresses"]) == RELAY_SOLVERS,
+    )
+    relay_listed = relay_solvers(RELAY_HYPERLIQUID)
+    check(
+        "Relay lists exactly the Hyperliquid solvers 08 follows",
+        relay_listed == set(RELAY_SOLVERS),
+        f"Relay adds {sorted(relay_listed - set(RELAY_SOLVERS))}, drops {sorted(set(RELAY_SOLVERS) - relay_listed)}",
+    )
     collector = hl(PUBLIC_INFO, {"type": "userNonFundingLedgerUpdates", "user": RELAY_COLLECTOR, "startTime": since})
     taken = sum(x["delta"].get("destination") == RELAY_COLLECTOR for x in collector)
     passed = sum(x["delta"].get("destination") == RELAY_SOLVER for x in collector)

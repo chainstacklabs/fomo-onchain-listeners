@@ -76,9 +76,15 @@ async def listen(deadline, watched, emit, counts):
                 raw = await asyncio.wait_for(socket.recv(), timeout=max(0.1, deadline - time.time()))
             except TimeoutError:
                 break
-            value = json.loads(raw).get("params", {}).get("result", {}).get("value", {})
+            value = json.loads(raw).get("params", {}).get("result", {}).get("value")
+            if value is None:
+                continue
             block = value.get("block")
             if not block:
+                # A block the node could not send arrives empty, with the reason beside it.
+                # A transaction newer than TX_VERSION does this to the whole block it sits in,
+                # so a block skipped here unread would be every FOMO trade in it gone quietly.
+                counts[f"blocks the node sent without their transactions: {value.get('err')}"] += 1
                 continue
             counts["blocks"] += 1
             for entry in block.get("transactions", []):

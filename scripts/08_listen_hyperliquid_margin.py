@@ -8,10 +8,11 @@ Relay's order id, so a deposit cannot be joined to the payment that bought it th
 EVM chain is joined to its payment on Solana.
 
 Both accounts serve every application Relay settles, so most of what they move is somebody
-else's. Hyperliquid's ledger feed is per account, and two of the ten a connection may follow
-are enough to hear all of it: this subscribes to the solver's and the collector's, and asks the
-node in `HYPERLIQUID_MAINNET_INFO` once per counterparty whether it approved FOMO's builder, the
-marker 07 uses. Every account seen depositing or withdrawing for FOMO had approved the builder
+else's. Hyperliquid's ledger feed is per account, and four of the ten accounts one IP address may
+follow are enough to hear all of it: this subscribes to the collector's and to each of the three
+solvers Relay names, of which one does all the sending today, and asks the node in
+`HYPERLIQUID_MAINNET_INFO` once per counterparty whether it approved FOMO's builder, the marker 07
+uses. Every account seen depositing or withdrawing for FOMO had approved the builder
 before its first deposit, and the transfers for other applications are counted.
 
 Emits IN for a deposit and OUT for a withdrawal, defined in shared/feed.py. `where` is the
@@ -39,7 +40,7 @@ from shared.hyperliquid import (
     PING,
     PING_FRAME,
     RELAY_COLLECTOR,
-    RELAY_SOLVER,
+    RELAY_SOLVERS,
     SILENCE,
     WEBSOCKET,
     approval,
@@ -49,11 +50,11 @@ from shared.hyperliquid import (
 
 INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
 RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked again
-CONFIRM = 30  # seconds both subscriptions have to be confirmed in
+CONFIRM = 30  # seconds every subscription has to be confirmed in
 FAILURES = 5  # failed lookups in a row that mean the node is gone, not one odd account
 LOOKUPS = 4  # approval lookups in flight on the node at once
-RELAY = {RELAY_SOLVER, RELAY_COLLECTOR}
-NAMES = {RELAY_SOLVER: "solver", RELAY_COLLECTOR: "collector"}
+RELAY = {*RELAY_SOLVERS, RELAY_COLLECTOR}
+NAMES = {RELAY_COLLECTOR: "collector"} | {solver: f"solver {solver[:6]}…" for solver in RELAY_SOLVERS}
 
 
 def movement(followed, delta):
@@ -67,7 +68,7 @@ def movement(followed, delta):
         return f"{NAMES[followed]} ledger entries that are not transfers: {delta.get('type')}"
     if sender in RELAY and receiver in RELAY:
         return f"Relay's own transfers, on the {NAMES[followed]}'s ledger"
-    if followed == RELAY_SOLVER and sender == RELAY_SOLVER:
+    if followed in RELAY_SOLVERS and sender == followed:
         return "IN", receiver
     if followed == RELAY_COLLECTOR and receiver == RELAY_COLLECTOR:
         return "OUT", sender
@@ -211,5 +212,5 @@ if __name__ == "__main__":
     cli.run(
         "margin-ws",
         listen,
-        f"approvals looked up on {cli.host(INFO or '')}; Relay's two accounts serve every application",
+        f"approvals looked up on {cli.host(INFO or '')}; Relay's accounts serve every application",
     )

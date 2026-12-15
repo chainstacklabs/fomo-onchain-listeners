@@ -14,30 +14,34 @@ That subpackage is licensed **Apache-2.0** — its `LICENSE_APACHE2`, copied her
 repository root carries AGPL-3.0, which covers the Geyser plugin itself rather than these
 interface definitions; the `yellowstone-grpc-proto` crate declares `license = "Apache-2.0"`.
 
-The copy is pinned and older than upstream. Since it was taken, upstream has added the
-`SubscribeDeshred`, `SubscribeGossip` and `SubscribeReplayInfo` RPCs, prefixed the `SlotStatus`
-values with `SLOT_`, and added `from_slot` to the subscribe request. The listeners here use
-`Subscribe` and nothing else, so the copy stays as it is — updating it means regenerating the
-stubs and re-reading both listeners against the new field names.
+The copy is pinned to the release tag `v18.0.0+solana.4.5.0`, the version Chainstack's Geyser
+endpoint reported from `GetVersion` on 2026-12-15 (proto 15.0.0). That release carries the
+version-1 transaction's `config`, `cost_units` on a transaction's metadata and the Alpenglow
+messages, none of which the listeners read: they use `Subscribe` and nothing else, and a field
+the stubs do not know is skipped rather than refused. A newer server therefore keeps working with
+this copy; updating it means regenerating the stubs and re-reading both listeners against any
+renamed field.
 
 ## Regenerating the stubs
 
-`generated/` was produced with grpcio-tools 1.71.0 and protobuf 6.31.1:
+`generated/` was produced with grpcio-tools 1.86.0, which emits protobuf 7.35.1 code; the stubs
+refuse an older grpcio or protobuf at import, which is why `pyproject.toml` floors both there:
 
 ```bash
-uv run --with grpcio-tools python -m grpc_tools.protoc \
+uv run --with grpcio-tools==1.86.0 python -m grpc_tools.protoc \
   -Iscripts/geyser/proto \
   --python_out=scripts/geyser/generated \
   --grpc_python_out=scripts/geyser/generated \
   scripts/geyser/proto/geyser.proto scripts/geyser/proto/solana-storage.proto
 ```
 
-Two imports then have to be package-qualified by hand, because protoc emits them flat and the
+Three imports then have to be package-qualified by hand, because protoc emits them flat and the
 stubs are imported as `geyser.generated.*`:
 
 | File | protoc emits | it must read |
 |---|---|---|
 | `generated/geyser_pb2_grpc.py` | `import geyser_pb2 as geyser__pb2` | `import geyser.generated.geyser_pb2 as geyser__pb2` |
+| `generated/geyser_pb2.py` | `import solana_storage_pb2 as solana__storage__pb2` | `import geyser.generated.solana_storage_pb2 as solana__storage__pb2` |
 | `generated/geyser_pb2.py` | `from solana_storage_pb2 import *` | `from geyser.generated.solana_storage_pb2 import *` |
 
 A newer grpcio-tools also rewrites the version guard and the descriptor bytes, so a regeneration
