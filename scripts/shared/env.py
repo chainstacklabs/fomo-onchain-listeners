@@ -21,10 +21,10 @@ load_dotenv()
 
 
 SCHEMES = ("http://", "https://", "ws://", "wss://")
-SECRET_NAMES = ("TOKEN", "KEY", "SECRET", "PASSWORD")
+HIDDEN_NAMES = ("TOKEN", "KEY", "SECRET", "PASSWORD")
 
 
-def _secrets():
+def _cuts():
     """(endpoint, what to print instead) for every endpoint in the environment, then every
     piece of one a client prints on its own, then every token: longest first within each.
 
@@ -41,7 +41,7 @@ def _secrets():
             endpoints[value] = f"{scheme}://{hostport}/…"
             pieces |= {userinfo, *userinfo.split(":")}
             pieces |= {part for part in re.split(r"[/?&=#]", path) if len(part) >= 16}
-        elif any(word in name.upper() for word in SECRET_NAMES):
+        elif any(word in name.upper() for word in HIDDEN_NAMES):
             pieces.add(value)
     pieces = sorted((piece for piece in pieces if len(piece) >= 8), key=len, reverse=True)
     whole = sorted(endpoints.items(), key=lambda pair: len(pair[0]), reverse=True)
@@ -51,8 +51,8 @@ def _secrets():
 def redact(text):
     """`text` with every endpoint in the environment cut down to its scheme and host, and its
     key, credentials and tokens cut wherever else they appear."""
-    for secret, shown in _secrets():
-        text = text.replace(secret, shown)
+    for found, shown in _cuts():
+        text = text.replace(found, shown)
     return text
 
 
