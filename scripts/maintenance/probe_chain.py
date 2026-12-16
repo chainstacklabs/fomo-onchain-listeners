@@ -56,6 +56,7 @@ from shared.evm import (
     INTENT_FILLED,
     INTENT_SENT,
     NATIVE_DEPOSIT,
+    NATIVE_LOG,
     ROUTERS,
     TRANSFER,
     USEROP,
@@ -78,9 +79,16 @@ url = env.endpoint(f"{PREFIX[chain]}_MAINNET_HTTPS")
 session = requests.Session()
 
 
+def answered(reply, method):
+    """Raise on an HTTP error, naming the status: a refused key answers 401 with no JSON to read."""
+    if not reply.ok:
+        raise RuntimeError(f"{method}: HTTP {reply.status_code} from {env.host(url)}")
+
+
 def rpc(method, *params):
     """One JSON-RPC call. An error is raised with the node's own message, never the URL."""
     reply = session.post(url, json={"jsonrpc": "2.0", "id": 1, "method": method, "params": list(params)}, timeout=60)
+    answered(reply, method)
     body = reply.json()
     if "error" in body:
         raise RuntimeError(f"{method}: {body['error'].get('message', body['error'])}")
@@ -93,7 +101,9 @@ def batch(method, params_list, size=50):
     for i in range(0, len(params_list), size):
         chunk = params_list[i : i + size]
         payload = [{"jsonrpc": "2.0", "id": j, "method": method, "params": p} for j, p in enumerate(chunk)]
-        replies = session.post(url, json=payload, timeout=60).json()
+        reply = session.post(url, json=payload, timeout=60)
+        answered(reply, method)
+        replies = reply.json()
         by_id = {r["id"]: r.get("result") for r in replies} if isinstance(replies, list) else {}
         out.extend(by_id.get(j) for j in range(len(chunk)))
     return out
@@ -224,7 +234,10 @@ print("  operations from senders carrying the delegation, by paymaster")
 for paymaster, n in paymasters.most_common(6):
     print(f"    {n:5}  {paymaster}")
 
-fills = logs({"topics": [TRANSFER, EXECUTOR_TOPICS]}, low, head)
+# A chain that logs native transfers repeats some of them from NATIVE_LOG; those are not tokens.
+fills = [
+    log for log in logs({"topics": [TRANSFER, EXECUTOR_TOPICS]}, low, head) if log["address"].lower() != NATIVE_LOG
+]
 recipients = sorted({"0x" + log["topics"][2][-40:] for log in fills if len(log["topics"]) > 2})
 recipient_codes = codes(recipients)
 fomo_recipients = [r for r in recipients if recipient_codes[r] == "fomo delegation"]

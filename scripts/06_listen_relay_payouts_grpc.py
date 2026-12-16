@@ -4,7 +4,7 @@ The far half of a sell made on another chain. A sell executed on an EVM chain ha
 proceeds to one of FOMO's two routes there, Relay or the intent route, and that route's
 solver pays the seller in USDC here, signed by the solver rather than by FOMO's co-signer.
 `account_include` matches an account anywhere in a transaction, signer or not, and takes a
-list, so one stream reaches both solvers, and this reads the same flow as
+list, so one stream reaches every solver, and this reads the same flow as
 05_listen_relay_payouts_blocks.py one commitment earlier.
 
 Payouts call no program of their route and emit no event. The id travels in a memo — Relay's
@@ -34,9 +34,10 @@ id that says which sell it settles. `Trade.app` is left empty because this chain
 cannot answer it.
 
 Solver addresses rotate. When one is replaced the stream goes quiet rather than wrong,
-so a run that reports no payouts at all is a reason to re-check the address rather than to
-conclude that nobody sold; both are in maintenance/registry.json under `solana.settlement` and
-`solana.intent`, and maintenance/verify_registry.py checks them.
+so a run that reports no payouts at all is a reason to re-check the addresses rather than to
+conclude that nobody sold. Relay names three solvers here and all three are read; they are in
+maintenance/registry.json under `solana.settlement` and `solana.intent`, and
+maintenance/verify_registry.py checks them, Relay's against the list Relay publishes.
 
 Needs a Geyser endpoint, a paid add-on at most providers. For a standard WebSocket instead,
 see 05_listen_relay_payouts_blocks.py; both read the same solvers by the same rules.
@@ -199,5 +200,5 @@ if __name__ == "__main__":
     cli.run(
         "payouts-grpc",
         listen,
-        "every application both solvers settle on Solana, not FOMO's alone",
+        "every application the solvers settle on Solana, not FOMO's alone",
     )

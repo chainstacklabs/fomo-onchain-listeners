@@ -28,11 +28,6 @@ def wallet_shaped(arg):
     return 32 <= len(arg) <= 44 and all(c in BASE58 for c in arg)
 
 
-def host(url):
-    """The host of an endpoint, which is the only part worth printing: the path is a key."""
-    return url.split("://")[-1].split("/")[0]
-
-
 def evm_chain():
     """The chain an EVM listener was asked for, taken off the front of `sys.argv`.
 
@@ -78,7 +73,7 @@ def run(name, listen, aside=""):
     endpoint, *_ = env.require(*transport.needs)
 
     who = f", filtering {len(watched)} wallet(s)" if watched else ""
-    print(f"subscribed to {host(transport.stream or endpoint)}, {transport.what}, {seconds} s{who}")
+    print(f"subscribed to {env.host(transport.stream or endpoint)}, {transport.what}, {seconds} s{who}")
     if aside:
         print(aside)
     print()

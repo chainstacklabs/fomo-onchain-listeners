@@ -29,9 +29,10 @@ cannot answer it.
 
 Solver addresses rotate the way the EVM chains' bundlers do. When one is replaced the
 stream goes quiet rather than wrong, so a run that reports no payouts at all is a reason to
-re-check the addresses rather than to conclude that nobody sold; both are in
+re-check the addresses rather than to conclude that nobody sold. Relay names three solvers here
+and all three are read, beside the intent route's one; all are in
 maintenance/registry.json under `solana.settlement` and `solana.intent`, and
-maintenance/verify_registry.py checks both.
+maintenance/verify_registry.py checks them, Relay's against the list Relay publishes.
 
 Runs on an ordinary WebSocket endpoint, with no add-on. For the same solvers read one
 commitment earlier, see 06_listen_relay_payouts_grpc.py; both apply the same rules to the
@@ -132,9 +133,13 @@ async def listen(deadline, watched, emit, counts):
                     # under the header, and the run then reports a solver with nothing to say.
                     raise RuntimeError(f"the node refused blockSubscribe on {solver}: {message.get('error')}")
                 continue
-            value = message.get("params", {}).get("result", {}).get("value", {})
+            value = message.get("params", {}).get("result", {}).get("value")
+            if value is None:
+                continue
             block = value.get("block")
             if not block:
+                # Sent empty, with the reason beside it, as in 04: every payout in it is lost.
+                counts[f"blocks the node sent without their transactions: {value.get('err')}"] += 1
                 continue
             counts["blocks"] += 1
             for entry in block.get("transactions", []):
@@ -185,5 +190,5 @@ if __name__ == "__main__":
     cli.run(
         "payouts-blocks",
         listen,
-        "every application both solvers settle on Solana, not FOMO's alone",
+        "every application the solvers settle on Solana, not FOMO's alone",
     )

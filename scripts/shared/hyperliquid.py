@@ -51,6 +51,14 @@ REFERRER = "0xa795fc881ce2df819bb2e50b1e915aa8e5b862ef"
 # deposit to the user; a withdrawal is the user's send to the collector, which passes the cash
 # on to the solver in batches. Both serve every application Relay settles, not FOMO's alone.
 RELAY_SOLVER = "0xf70da97812cb96acdf810712aa562db8dfa3dbef"
+# Relay names two more solvers here. Neither has sent anything since 2026-08-04, but a deposit
+# from a solver nobody follows would read as a quiet day, so `08` follows them too, and
+# maintenance/verify_registry.py fails when Relay's list moves.
+RELAY_SOLVERS = (
+    RELAY_SOLVER,
+    "0xbbb119cbf0fee22994fb481eff31ec2977ebac0e",
+    "0xc1a6e71c0f69ad498aa4029bdf9f8cdba79f9678",
+)
 RELAY_COLLECTOR = "0x66cf0aace1b4e562593bec10ec7868fba9932224"
 
 # A TWAP order is filled in slices the protocol places itself, so a slice carries no

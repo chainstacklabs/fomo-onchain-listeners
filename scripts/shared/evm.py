@@ -96,6 +96,17 @@ CHAINS = {
         cash=("0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",),  # USDC
         block_seconds=0.1,
     ),
+    "arc": Chain(
+        code="ARC",
+        name="Arc",
+        variable="ARC",
+        chain_id=5042,
+        # Gas is paid in USDC: the native balance is the same USDC as the ERC-20 below, at
+        # eighteen decimals rather than six.
+        native="USDC",
+        cash=("0x3600000000000000000000000000000000000000",),  # USDC, the ERC-20 face of the native asset
+        block_seconds=0.5,
+    ),
 }
 
 # --- who is who, the same on every chain above -------------------------------
@@ -139,6 +150,13 @@ BEFORE_EXECUTION = "0xbb47ee3e183a558b1a2ff0874b079f3fc5478b7454eacf2bfc5af2ff58
 DEPOSIT = "0x49fed1d0b752ce30eee63c7a81133f3363b532fec5d4d7dd1ccfd005de4555e1"
 NATIVE_DEPOSIT = "0x8032066556caf3967d8fec4ad22a2d9e1e9576556b2903a0fcd5b1fd201e3477"
 TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+# EIP-7702's sibling EIP-7708: a chain that logs native transfers writes each one as a `Transfer`
+# from this address, which holds no code. Arc does it today, where a USDC transfer through the token
+# is logged twice, once by the token and once from here, and a plain native send from here alone;
+# Ethereum does from its Glamsterdam fork. The listeners read tokens, so a log from here is counted
+# and never decoded as one: asking it for `decimals()` returns nothing, and on Arc it would repeat
+# a payment as a sale. A native send is cash, not a token bought, as on every chain that logs none.
+NATIVE_LOG = "0xfffffffffffffffffffffffffffffffffffffffe"
 V4_SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f"
 VENUES = {
     V4_SWAP: "UniV4",
@@ -222,6 +240,18 @@ def decode_string(raw):
         length = int.from_bytes(raw[32:64])
         return raw[64 : 64 + length].decode(errors="replace")
     return raw.rstrip(b"\x00").decode(errors="replace") or "?"
+
+
+def read_token(symbol, decimals):
+    """(symbol, decimals) out of the raw replies to `symbol()` and `decimals()`, or None.
+
+    A reply can be missing, or "0x": an address with no code answers a call with nothing
+    rather than reverting. Either is a lookup that failed, for the caller to count, never a
+    number to parse.
+    """
+    if symbol in (None, "0x") or decimals in (None, "0x"):
+        return None
+    return decode_string(bytes.fromhex(symbol[2:])), int(decimals, 16)
 
 
 def trade_key(log):
@@ -361,7 +391,7 @@ def moved_from(logs, user, start, end, cash):
     into Relay is.
     """
     for log in logs:
-        if topic(log) != TRANSFER or len(log["topics"]) < 3 or log["address"].lower() in cash:
+        if topic(log) != TRANSFER or len(log["topics"]) < 3 or log["address"].lower() in (*cash, NATIVE_LOG):
             continue
         if start < int(log["logIndex"], 16) < end and address_in_topic(log, 1).lower() == user.lower():
             return log["address"], int(log["data"][2:] or "0", 16)
@@ -373,7 +403,10 @@ def delivered_to(logs, buyer):
     landed = [
         (log["address"], int(log["data"][2:] or "0", 16))
         for log in logs
-        if topic(log) == TRANSFER and len(log["topics"]) > 2 and address_in_topic(log, 2).lower() == buyer.lower()
+        if topic(log) == TRANSFER
+        and len(log["topics"]) > 2
+        and log["address"].lower() != NATIVE_LOG
+        and address_in_topic(log, 2).lower() == buyer.lower()
     ]
     return landed[-1] if landed else None
 

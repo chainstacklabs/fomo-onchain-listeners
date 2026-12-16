@@ -17,8 +17,8 @@ replaced a piece that has gone quiet.
 
 ## Every EVM chain — account layer and Relay
 
-These sit at the same address on Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad and
-Elysium, so one table serves them all.
+These sit at the same address on Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium
+and Arc, so one table serves them all.
 
 | Address | What |
 |---|---|
@@ -44,7 +44,7 @@ deposits; [`04-listening.md`](04-listening.md) has the rule.
 
 FOMO's second route across chains, described in [`05-crossing.md`](05-crossing.md). The contract
 and the relayers are at one address on every chain the route is deployed on: BNB Smart Chain,
-Robinhood Chain, Base and Elysium. Ethereum and Monad have neither.
+Robinhood Chain, Base and Elysium. Ethereum, Monad and Arc have neither.
 
 | Address | What |
 |---|---|
@@ -70,6 +70,7 @@ The implementation behind the proxy on each chain is in
 | Ethereum | 1 | ETH | USDC `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` and USDT `0xdAC17F958D2ee523a2206206994597C13D831ec7`, 6 decimals |
 | Monad | 143 | MON | USDC `0x754704Bc059F8C67012fEd69BC8A327a5aafb603` and USDT0 `0xe7cd86e13AC4309349F30B3435a9d337750fC82D`, 6 decimals |
 | Elysium | 99901 | HYPE | USDC `0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65`, 6 decimals |
+| Arc | 5042 | USDC, 18 decimals | USDC `0x3600000000000000000000000000000000000000`, 6 decimals — the same balance as the native asset |
 
 The same symbol carries eighteen decimals on BNB Smart Chain and six everywhere else. Read
 `decimals()` per address, never per symbol.
@@ -107,6 +108,8 @@ chain carries a decimals mismatch across the pair. Read `decimals()` per address
 |---|---|
 | `AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51` | FOMO's co-signer — signs and pays for every transaction FOMO sends. The marker on this chain |
 | `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe` | Relay's payout solver — pays a sell's proceeds out as USDC, from whichever EVM chain the sell ran on. Not FOMO's, and shared with every other application Relay settles here |
+| `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` | a second solver Relay lists here, added in November 2026. No payout from it by 2026-12-15 |
+| `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` | a third, listed the same way. No transaction at all by 2026-12-15 |
 | `oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45` | the intent route's solver — receives a buy's USDC and pays a sell's USDC out, the intent id in a memo beside each |
 | `Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH` | the memo program the intent route writes its ids through — not one of the SPL memo programs |
 | `R4rNJHaffSUotNmqSKNEfDcJE8A7zJUkaoM5Jkd7cYX` | paid exactly 0.20 USDC beside a withdrawal that creates the recipient's USDC account. Also paid by transfers FOMO does not co-sign |
@@ -129,6 +132,8 @@ each entry.
 | `0x2a2b6b093a9813fbd8cddae800c3d17d46460d17` | FOMO's builder — every FOMO order names it and pays it a fee. An account that has approved it is a FOMO account. The marker on this chain |
 | `0xa795fc881ce2df819bb2e50b1e915aa8e5b862ef` | FOMO's referrer, owner of the referral code `TRYFOMO` |
 | `0xf70da97812cb96acdf810712aa562db8dfa3dbef` | Relay's solver — sends each deposit to the user's account. The same address as its treasury on the EVM chains, and shared with every application Relay settles |
+| `0xbbb119cbf0fee22994fb481eff31ec2977ebac0e` | a second solver Relay lists here. Sent deposits until 2026-08-04, nothing since |
+| `0xc1a6e71c0f69ad498aa4029bdf9f8cdba79f9678` | a third. Moved cash twice, in April 2026 |
 | `0x66cf0aace1b4e562593bec10ec7868fba9932224` | Relay's collector — receives each withdrawal and passes it on to the solver in batches. Shared the same way |
 | `0x2000000000000000000000000000000000000000` | USDC's bridge to HyperEVM, where the builder's claimed fees go |
 
@@ -170,13 +175,17 @@ is expected, EOAs still EOAs, every recorded event still firing at its address o
 every recorded topic still the keccak of the signature beside it where a signature is recorded,
 and every cash token at the symbol and decimals above. Elysium's cash was read off 303 deposits
 made by wallets carrying FOMO's delegation over about 20 minutes on 2026-11-09, all of them USDC.
+Arc's was read off 25 such deposits over six hours on 2026-12-15, all of them the USDC token, and
+its contracts and cash were checked by the same script that day.
 The intent route's addresses — the contract's code and implementation on each chain, the relayers,
 the routers named in fills, the creator in each creation transaction — were read the same day. The cash on each chain was read off the deposits made by wallets
 carrying FOMO's delegation on 2026-10-30, and the paymaster `0x8888888888…` was tied to fun.xyz and
 tria by the `referrer` on the Relay records of the deposits it sponsored. Hyperliquid's addresses
 were read on 2026-12-09 off approvals, orders, referral records and ledgers, as
 [`08-perps.md`](08-perps.md) sets out. `verify_registry.py` re-checks the builder, the referrer
-and Relay's two accounts whenever `HYPERLIQUID_MAINNET_INFO` is set; the bridge to HyperEVM is a
+and Relay's accounts whenever `HYPERLIQUID_MAINNET_INFO` is set, and on Solana and Hyperliquid alike
+that the solvers the listeners read are the ones Relay lists at `api.relay.link/chains`, last read
+2026-12-15; the bridge to HyperEVM is a
 protocol address, read off the builder's ledger, and is not re-checked.
 
 From FOMO's app. The offchain hosts — iOS v1.87.1, captured 2026-08-31. Relay's sunset date and

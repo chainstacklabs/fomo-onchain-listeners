@@ -73,6 +73,7 @@ from shared.evm import (
     INTENT_SENT,
     INTENT_TRADE_EVENTS,
     NATIVE_DEPOSIT,
+    NATIVE_LOG,
     SYMBOL,
     TRANSFER,
     UNREAD_ORDER,
@@ -81,7 +82,6 @@ from shared.evm import (
     address_in_topic,
     address_in_word,
     app_name,
-    decode_string,
     delivered_to,
     erc20_deposit,
     intent_buyer,
@@ -91,6 +91,7 @@ from shared.evm import (
     native_deposit,
     order_from_calldata,
     quantity,
+    read_token,
     span,
     sponsored,
     swaps_in,
@@ -149,11 +150,12 @@ async def token_meta(ask, cache, counts, address):
         except Exception:
             counts["lookups failed"] += 1
             return "?", None
-        if symbol is None or decimals is None:
+        read = read_token(symbol, decimals)
+        if read is None:
             counts["lookups failed"] += 1
             cache[key] = ("?", None)
         else:
-            cache[key] = (decode_string(bytes.fromhex(symbol[2:])), int(decimals, 16))
+            cache[key] = read
     return cache[key]
 
 
@@ -595,6 +597,10 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
                             paid_for.add((tx, int(log["logIndex"], 16)))
                     elif kind == "swap":
                         venue_in_tx[tx].append((int(log["logIndex"], 16), VENUES[log["topics"][0]]))
+                    elif log["address"].lower() == NATIVE_LOG:
+                        # The native asset's own log of a transfer the fill and sold filters
+                        # match by topic alone: not a token, and on Arc cash, often a repeat.
+                        counts["native transfers the chain logs, not read"] += 1
                     elif kind == "sold":
                         if log["address"].lower() not in here.cash:
                             sold_in_tx[tx].append(

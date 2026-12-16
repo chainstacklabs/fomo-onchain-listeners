@@ -129,7 +129,7 @@ bottom and any one step lifted out of it:
 A step that needs no network and no run state goes to `shared/evm.py` instead, where the other
 EVM scripts can reach it.
 
-`05` and `06` read a subject FOMO does not sign: the two payout solvers, Relay's and the intent
+`05` and `06` read a subject FOMO does not sign: the payout solvers, Relay's and the intent
 route's, whose transfers no filter on FOMO can see. Their rows cannot be attributed to FOMO on their
 own — `00` names a payout only when its id matches a sell it already saw. They reach those solvers
 over the same two pipes `03` and `04` reach the co-signer over; what differs is the wire, and `06`'s
@@ -139,7 +139,7 @@ docstring names the three facts a Geyser update states differently.
 endpoint they take from `.env` is an info node for the lookups, and the stream they subscribe to is
 recorded as `Transport.stream` for the line a listener opens with. Each has one pipe. `07` hears
 every trade on every market and keeps the sides of accounts that approved FOMO's builder; `08`
-hears Relay's two accounts there and keeps the transfers to and from those same accounts. What
+hears Relay's accounts there and keeps the transfers to and from those same accounts. What
 neither may print — a market's replay of its recent trades, a TWAP slice, Relay's own transfers —
 is counted. Both raise on 45 seconds without a message, since the feed has no replay to recover
 from. `shared/hyperliquid.py` holds their constants and pure rules.
@@ -149,6 +149,9 @@ from. `shared/hyperliquid.py` holds their constants and pure rules.
 - `uvx ruff check scripts/` and `uvx ruff format scripts/`, both clean. `.github/workflows/lint.yml`
   runs the same two on every pull request and every push to `main`, against the pinned ruff in
   that file — bump both together, since a formatter release can reflow code nobody touched.
+- No unused imports, no dead code, no leftover helper nobody calls, and no `noqa` that has stopped
+  suppressing anything. Blind `except` is allowed on purpose, because an odd token or a flaky RPC
+  call must degrade to a printed "?" rather than kill a listener mid-run.
 - Run it against a live endpoint and read the output, rather than trusting that it parses. For a
   listener, check that the `runs/*.jsonl` row count matches the summary tally, and that piping it
   through `cat` leaves no escape codes behind.

@@ -65,6 +65,7 @@ from shared.evm import (
     INTENT_SENT,
     INTENT_TRADE_EVENTS,
     NATIVE_DEPOSIT,
+    NATIVE_LOG,
     SYMBOL,
     TRANSFER,
     UNREAD_ORDER,
@@ -73,7 +74,6 @@ from shared.evm import (
     address_in_topic,
     address_in_word,
     app_name,
-    decode_string,
     delivered_to,
     erc20_deposit,
     intent_buyer,
@@ -84,6 +84,7 @@ from shared.evm import (
     order_from_calldata,
     padded_topic,
     quantity,
+    read_token,
     span,
     sponsored,
     swaps_in,
@@ -330,7 +331,8 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
             app |= {w: codes[w] for w in buyers | depositors if w in codes}
             for tx, reply in zip(fill_txs, replies[wallets_end:txs_end], strict=True):
                 orders[tx] = order_from_calldata(result(reply))
-            sent = [log for reply in replies[txs_end:] for log in result(reply)]
+            # The native asset's own logs are not tokens leaving: see NATIVE_LOG.
+            sent = [log for reply in replies[txs_end:] for log in result(reply) if log["address"].lower() != NATIVE_LOG]
             return app, sent
 
         async def resolve_tokens(payments, fill_logs, sent, at, others=()):
@@ -355,11 +357,12 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
                 return False
             for n, a in enumerate(tokens):
                 symbol, decimals = replies[2 * n].get("result"), replies[2 * n + 1].get("result")
-                if not symbol or not decimals:
+                read = read_token(symbol, decimals)
+                if read is None:
                     counts["lookups failed"] += 1
                     meta[checksum(a)] = ("?", None)
                 else:
-                    meta[checksum(a)] = (decode_string(bytes.fromhex(symbol[2:])), int(decimals, 16))
+                    meta[checksum(a)] = read
             return True
 
         def emit_deposits(payments, app, sent, ops, swaps, paid_for, sender_of):
@@ -516,6 +519,10 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
             if logs is None:
                 return False
             op_logs, deposit_logs, fill_logs, swap_logs, native_logs, intent_logs = logs
+            # A native transfer the chain logs as a `Transfer` matches the fill filter by topic
+            # alone. It is not a token: on Arc it is cash, usually repeating the token's own log.
+            logged_native = sum(1 for log in fill_logs if log["address"].lower() == NATIVE_LOG)
+            fill_logs = [log for log in fill_logs if log["address"].lower() != NATIVE_LOG]
             counts["user operations"] += len(op_logs)
             # The id event opens every trade and is read back out of the receipt; what is
             # neither a buy nor a sell is the route moving its own money.
@@ -550,6 +557,8 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
             # Counted once the sweep has succeeded, since a retried one sees them again.
             if others := sum(1 for log in intent_logs if topic(log) not in INTENT_TRADE_EVENTS):
                 counts["intent-route events that are not trades"] += others
+            if logged_native:
+                counts["native transfers the chain logs, not read"] += logged_native
             return True
 
         async with websockets.connect(websocket, open_timeout=OPEN_TIMEOUT, close_timeout=1) as socket:
