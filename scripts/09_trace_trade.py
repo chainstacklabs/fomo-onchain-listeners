@@ -132,7 +132,7 @@ def post(url, body, timeout=60):
     """
     reply = requests.post(url, json=body, timeout=timeout)
     if not reply.ok:
-        raise RuntimeError(f"HTTP {reply.status_code} from {cli.host(url)}")
+        raise RuntimeError(f"HTTP {reply.status_code} from {env.host(url)}")
     return reply.json()
 
 

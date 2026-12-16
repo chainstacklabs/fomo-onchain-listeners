@@ -425,7 +425,8 @@ check(
 )
 check(
     "shared/hyperliquid.py follows the registry's Relay solvers",
-    (RELAY_SOLVER, *reg["hyperliquid"]["relayStandbySolvers"]["addresses"]) == RELAY_SOLVERS,
+    (reg["hyperliquid"]["relaySolver"]["address"], *reg["hyperliquid"]["relayStandbySolvers"]["addresses"])
+    == RELAY_SOLVERS,
 )
 relay_listed = relay_solvers(RELAY_HYPERLIQUID)
 check(

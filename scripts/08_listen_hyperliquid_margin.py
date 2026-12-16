@@ -111,7 +111,7 @@ async def listen(deadline, watched, emit, counts):
             except Exception:
                 failures += 1
                 if failures >= FAILURES:
-                    broken.append(f"{FAILURES} approval lookups in a row failed on {cli.host(INFO)}")
+                    broken.append(f"{FAILURES} approval lookups in a row failed on {env.host(INFO)}")
                 return None
         failures = 0
         return approves(builders)
@@ -212,5 +212,5 @@ if __name__ == "__main__":
     cli.run(
         "margin-ws",
         listen,
-        f"approvals looked up on {cli.host(INFO or '')}; Relay's accounts serve every application",
+        f"approvals looked up on {env.host(INFO or '')}; Relay's accounts serve every application",
     )

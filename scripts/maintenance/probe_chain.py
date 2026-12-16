@@ -42,7 +42,6 @@ import requests
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from shared import env
-from shared.cli import host
 from shared.evm import (
     CHAINS,
     DELEGATION,
@@ -83,7 +82,7 @@ session = requests.Session()
 def answered(reply, method):
     """Raise on an HTTP error, naming the status: a refused key answers 401 with no JSON to read."""
     if not reply.ok:
-        raise RuntimeError(f"{method}: HTTP {reply.status_code} from {host(url)}")
+        raise RuntimeError(f"{method}: HTTP {reply.status_code} from {env.host(url)}")
 
 
 def rpc(method, *params):

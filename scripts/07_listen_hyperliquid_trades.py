@@ -170,7 +170,7 @@ async def listen(deadline, watched, emit, counts):
                     failures += 1
                     counts["approval lookups that failed"] += 1
                     if failures >= FAILURES:
-                        broken.append(f"{FAILURES} approval lookups in a row failed on {cli.host(INFO)}")
+                        broken.append(f"{FAILURES} approval lookups in a row failed on {env.host(INFO)}")
                     return None
             failures = 0
             if approves(builders) and account not in verdicts:
@@ -362,4 +362,4 @@ async def listen(deadline, watched, emit, counts):
 
 
 if __name__ == "__main__":
-    cli.run("perps-ws", listen, f"approvals looked up on {cli.host(INFO or '')}, one per new account")
+    cli.run("perps-ws", listen, f"approvals looked up on {env.host(INFO or '')}, one per new account")

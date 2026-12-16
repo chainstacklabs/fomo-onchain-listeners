@@ -21,6 +21,17 @@ load_dotenv()
 
 
 SCHEMES = ("http://", "https://", "ws://", "wss://")
+
+
+def host(url):
+    """The host of an endpoint, and its port, which is all of it worth printing.
+
+    The path is a key, and so can be a query; a username and password can sit in front of
+    the host. A gRPC target with no scheme at all is a host and port already.
+    """
+    return re.split(r"[/?#]", url.split("://")[-1], maxsplit=1)[0].rpartition("@")[2]
+
+
 HIDDEN_NAMES = ("TOKEN", "KEY", "SECRET", "PASSWORD")
 
 
@@ -36,11 +47,11 @@ def _cuts():
     for name, value in os.environ.items():
         if value.startswith(SCHEMES):
             scheme, rest = value.split("://", 1)
-            netloc, _, path = rest.partition("/")
-            userinfo, _, hostport = netloc.rpartition("@")
-            endpoints[value] = f"{scheme}://{hostport}/…"
+            netloc, *after = re.split(r"([/?#])", rest, maxsplit=1)
+            userinfo = netloc.rpartition("@")[0]
+            endpoints[value] = f"{scheme}://{host(value)}/…"
             pieces |= {userinfo, *userinfo.split(":")}
-            pieces |= {part for part in re.split(r"[/?&=#]", path) if len(part) >= 16}
+            pieces |= {part for part in re.split(r"[/?&=#]", "".join(after)) if len(part) >= 16}
         elif any(word in name.upper() for word in HIDDEN_NAMES):
             pieces.add(value)
     pieces = sorted((piece for piece in pieces if len(piece) >= 8), key=len, reverse=True)
