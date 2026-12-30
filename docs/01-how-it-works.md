@@ -3,7 +3,7 @@
 FOMO's onchain footprint is assembled from public standards and other parties' contracts, spread
 across chains that do two different jobs: Solana holds the cash, and the tokens live wherever they
 were issued — on Solana itself, or on one of the EVM chains Robinhood Chain, BNB Smart Chain, Base,
-Ethereum, Monad, Elysium and Arc. Perpetual futures are a third job, and trade on Hyperliquid's own
+Ethereum, Monad, Elysium, Arc, Ink and X Layer. Perpetual futures are a third job, and trade on Hyperliquid's own
 exchange, from an account at the user's EVM address; [`08-perps.md`](08-perps.md) covers them.
 
 ## What FOMO runs on
@@ -89,9 +89,9 @@ fee, names no paymaster, and the bundler absorbs the real cost, so FOMO wallets 
 chain's native asset.
 
 The borrowed contract is a public reference deployed at one address on every chain, so the pointer
-alone names FOMO only where FOMO is its only tenant. On Robinhood Chain and Elysium it is. On BNB
-Smart Chain, Base, Ethereum and Monad, other applications delegate to the same contract and run their operations through the same
-bundlers, but they pay through a **paymaster** — a contract that sponsors the gas and is named in
+alone names FOMO only where FOMO is its only tenant. On Elysium it is, and on Robinhood Chain nearly
+so. On BNB Smart Chain, Base, Ethereum, Monad and Ink, other applications delegate to the same
+contract and run their operations through the same bundlers, but they pay through a **paymaster** — a contract that sponsors the gas and is named in
 the log line of every operation it pays for. A FOMO operation names none. The delegation plus the
 absence of a paymaster is the test on every EVM chain.
 
@@ -144,8 +144,8 @@ The intent route does the same job with less onchain. On Solana the user sends U
 route's solver with an **intent id** in a memo; on the EVM chain a relayer calls the route's own
 contract, which swaps from its own inventory and delivers the token. A sell runs the other way: the
 wallet sends the chain's native asset into that contract, and the solver pays USDC out on Solana
-with the same id. The contract is at one address on BNB Smart Chain, Robinhood Chain, Base and
-Elysium, and absent from Ethereum, Monad and Arc. [`05-crossing.md`](05-crossing.md) is the full account
+with the same id. The contract is at one address on BNB Smart Chain, Robinhood Chain, Base,
+Elysium and Ink, and absent from Ethereum, Monad, Arc and X Layer. [`05-crossing.md`](05-crossing.md) is the full account
 of both routes.
 
 ## Routing and venues
@@ -225,7 +225,12 @@ of 172 senders through version 0.8 carrying the delegation, all of their operati
 were read the same day; [`05-crossing.md`](05-crossing.md) lists what. Arc was probed on
 2026-12-15: every contract present but the intent route's, 131 of 300 recorded FOMO wallets
 carrying the delegation there, and all 7 operations from delegated wallets over two hours submitted
-by the `0x4337…` fleet with no paymaster.
+by the `0x4337…` fleet with no paymaster. Ink and X Layer were probed on 2026-12-30: every contract
+present, but for the intent route's on X Layer, and the delegation on 31 of 300 recorded FOMO
+wallets on Ink and 6 of 300 on X Layer. Over one hour, 51 of Ink's 57 operations from delegated
+wallets and 154 of X Layer's 178 were submitted by the `0x4337…` fleet with no paymaster. The same
+day a sample of 60 recorded FOMO wallets was read on every EVM chain Relay lists: apart from the
+chains named here, none carried the delegation.
 
 From FOMO's app. The offchain hosts, which price is quoted and which route the server chooses, and
 that the server returns a ready-to-sign transaction — app traffic, iOS v1.87.1, captured

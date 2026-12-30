@@ -80,6 +80,7 @@ from shared.evm import (
     intent_ids,
     intent_sent,
     moved_from,
+    nft_transfer,
     span,
     topic,
     word,
@@ -94,6 +95,7 @@ from shared.solana import (
     RELAY_DEPOSIT,
     RELAY_SOLVERS,
     TX_VERSION,
+    credited,
     mint_name,
     payment_id,
     payout_id,
@@ -368,6 +370,7 @@ def show_evm(tx_hash):
     print(f"\n  filled on {here.name}   {tx_hash}")
     receipt = w3.eth.get_transaction_receipt(tx_hash)
     sent = [log for log in receipt["logs"] if topic(log) == TRANSFER and topic(log, 1) in EXECUTOR_TOPICS]
+    sent = [log for log in sent if not nft_transfer(log)]
     # A chain that logs native transfers repeats a USDC transfer on Arc as the native asset;
     # that copy is skipped. A plain native send has no token log beside it, and is shown.
     by_token = {topic(log, 2) for log in sent if log["address"].lower() != NATIVE_LOG}
@@ -391,18 +394,13 @@ def show_evm(tx_hash):
 
 def show_settlement(signature, tx):
     print(f"\n  paid out on Solana   {signature}")
-    solver = tx["transaction"]["message"]["accountKeys"][0]["pubkey"]
-
-    def held(side):
-        return {(b.get("owner"), b["mint"]): float(b["uiTokenAmount"]["uiAmountString"]) for b in tx["meta"][side]}
-
-    before, after = held("preTokenBalances"), held("postTokenBalances")
-    gained = ((after[k] - before.get(k, 0), k) for k in after)
-    credited = sorted(((d, k) for d, k in gained if d > 0), reverse=True)
-    if credited:
-        amount, (owner, mint) = credited[0]
-        print(f"    delivered      {amount:.6f} {mint_name(mint)}")
-        print(f"    to             {owner}")
+    message = tx["transaction"]["message"]
+    keys = [k["pubkey"] for k in message["accountKeys"]]
+    solver = keys[0]
+    recipient, amount, mint = credited(message["instructions"], tx["meta"], keys, solver)
+    shown = f"{amount:.9f} SOL" if mint == "SOL" else f"{amount:.6f} {mint_name(mint)}"
+    print(f"    delivered      {shown if recipient else '?'}")
+    print(f"    to             {recipient or '?'}")
     print(f"    solver         {solver}")
     print(f"    slot           {tx['slot']}")
 

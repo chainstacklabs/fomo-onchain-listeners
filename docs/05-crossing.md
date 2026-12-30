@@ -13,7 +13,7 @@ each route puts onchain, and so what a listener has to subscribe to.
 | A sell leaves the EVM chain as | a deposit into Relay's depository, carrying the order id | the native asset sent into the intent contract, which emits the intent id |
 | A sell is paid out on Solana by | Relay's solver, the order id in a memo | the intent solver, the intent id in a memo |
 | The id | 32 bytes, `0x…` | 19 ASCII characters: 7 hex, 7 hex and 3 hex, joined by hyphens |
-| Deployed on | every EVM chain FOMO trades on | BNB Smart Chain, Robinhood Chain, Base and Elysium |
+| Deployed on | every EVM chain FOMO trades on | BNB Smart Chain, Robinhood Chain, Base, Elysium and Ink |
 
 Both routes carry FOMO's trades at the same time. A listener that reads only one of them misses the
 other's buys and sells on the EVM chains, and reads its payments on Solana as plain transfers out.
@@ -71,11 +71,11 @@ A solver holds its own capital on the destination chain and is repaid after the 
 token inside the fill transaction itself rather than delivering from inventory, so the swap and the
 delivery are one atomic action and there is no earlier footprint to watch.
 
-On Solana Relay names three payout solvers. Every payout observed came from one of them,
-`F7p3dFrjRTbt…`; the other two, `4KdsvcEJ…` and `DNLbQ4t9…`, joined Relay's list in November 2026
-and had paid nothing out by 2026-12-15. A payout looks nothing like an EVM fill: no router, no
-executor, no event, just an `spl-token` transfer with the order id in a memo beside it. Nothing in it
-names an application. The payout listeners read all three solvers, and
+On Solana Relay names three payout solvers, and which one pays changes. `F7p3dFrjRTbt…` made every
+payout until 2026-12-17; two days later `4KdsvcEJ…` made 31 a minute and `F7p3dFrjRTbt…` less than
+one, and `DNLbQ4t9…` has made none. A payout looks nothing like an EVM fill: no router of Relay's, no
+executor, no event, just a transfer with the order id in a memo beside it, sometimes after a swap
+that buys the token owed. Nothing in it names an application. The payout listeners read all three solvers, and
 [`maintenance/verify_registry.py`](../scripts/maintenance/verify_registry.py) fails when Relay's list
 and theirs differ — [`04-listening.md`](04-listening.md) covers the subscription.
 
@@ -221,7 +221,8 @@ call traces and the Solana transactions. Over windows of 20 to 40 minutes the co
 transactions on Elysium, Robinhood Chain and BNB Smart Chain were either an id event with a fill, an
 id event with a send, or one of the two non-trade events; every send went to `solana:solana` in the
 native asset, and every sender sampled carried FOMO's delegation. Every fill in those windows was
-sent by one of the two relayers, 126 and 119 of 250 on Elysium, in one of the two call shapes. That
+sent by one of two relayers, 126 and 119 of 250 on Elysium, in one of the two call shapes; on
+2026-12-30 eight relayers sent the 58 fills of one hour on Ink, in the same two call shapes. That
 word 2 of either call is the buyer was read off calls on all three chains, and the code at each
 address and the creation transactions were read the same day. Every intent id seen had the 7-7-3
 shape. [`09_trace_trade.py`](../scripts/09_trace_trade.py) traced an intent buy from its id and an
@@ -236,6 +237,5 @@ and how a solver receives the order data behind an id — read from `docs.relay.
 headers `/requests/v2` returned on 2026-11-01; it answered 404 on 2026-12-03, and `/requests/v3`
 answered without a key with a 400 naming the missing `x-api-key`. That `/requests/v2` returned no request for an intent id was read on
 2026-11-09. Relay's three Solana solvers are the list `api.relay.link/chains` returned on
-2026-12-15; that only `F7p3dFrjRTbt…` had paid out was read off all three addresses' signatures on
-Solana mainnet the same day, where `4KdsvcEJ…` held one empty USDC account opened on 2026-12-08 and
-`DNLbQ4t9…` had no transaction. Nothing in this document decodes from either.
+2026-12-30; which of them pays was read the same day off their signatures on Solana mainnet, up to
+1,000 back from noon UTC on each day from 2026-12-15 to 2026-12-29. Nothing in this document decodes from either.

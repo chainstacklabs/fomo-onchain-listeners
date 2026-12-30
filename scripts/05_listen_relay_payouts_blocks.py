@@ -9,12 +9,13 @@ is a plain spl-token transfer with an id in a memo beside it. Relay's solver wri
 EVM chain. One `blockSubscribe` takes one account, so each solver gets its own subscription
 on the same socket.
 
-Not every payout on this stream is a token transfer. FOMO's own are USDC, but about one in
-ten of Relay's solver's is native SOL, sent as a system transfer with the same order-id memo and
-no token account anywhere in the transaction, so reading token balances alone drops those
-without a trace. Lamport gains are read whenever no token moved, which is the only way those
-payouts are seen at all — they belong to other applications, and losing them uncounted makes
-this stream look quieter than it is.
+Not every payout on this stream is a token transfer. FOMO's own are USDC, but many of Relay's
+are native SOL, sent as a system transfer with the same order-id memo, so reading token balances
+alone drops those without a trace. Lamport gains are read whenever no token was delivered, which
+is the only way those payouts are seen at all — they belong to other applications, and losing
+them uncounted makes this stream look quieter than it is. Some payouts also swap on the way: the
+solver buys the token owed and delivers it in one transaction, where the pools gain tokens too.
+So the recipient is whoever the last token transfer paid, not whoever gained most.
 
 This is therefore not a FOMO feed and does not pretend to be one. Relay's solver serves every
 application and every origin chain Relay settles from. Nothing in a payout says which
@@ -50,7 +51,15 @@ import time
 import websockets
 from shared import cli, env
 from shared.feed import Trade
-from shared.solana import MAX_FRAME_BYTES, MEMO_PROGRAMS, SOLVERS, block_subscription, mint_name, payout_id
+from shared.solana import (
+    MAX_FRAME_BYTES,
+    MEMO_PROGRAMS,
+    SOLVERS,
+    block_subscription,
+    credited,
+    mint_name,
+    payout_id,
+)
 
 WEBSOCKET = env.optional("SOLANA_MAINNET_WSS")
 
@@ -62,46 +71,6 @@ def order_of(instructions):
         if instruction.get("programId") in MEMO_PROGRAMS and isinstance(note, str) and payout_id(note):
             return payout_id(note)
     return ""
-
-
-def credited(meta, keys, solver):
-    """(recipient, amount, mint) of the largest gain that is not the solver's own.
-
-    Tokens first, then lamports. A payout can be native SOL — a system transfer carrying
-    the order id in a memo, with no token account anywhere in the transaction — and
-    reading only token balances drops those without noticing. Any lamport gain counts,
-    however small: nothing but the recipient gains in a native payout, and payouts of a
-    few hundred lamports are real ones.
-    """
-
-    def held(side):
-        totals = {}
-        for balance in meta.get(side) or []:
-            owner = balance.get("owner")
-            if owner and owner != solver:
-                key = (owner, balance["mint"])
-                totals[key] = totals.get(key, 0) + float(balance["uiTokenAmount"]["uiAmountString"] or 0)
-        return totals
-
-    before, after = held("preTokenBalances"), held("postTokenBalances")
-    gains = [(after[k] - before.get(k, 0), k) for k in after if after[k] - before.get(k, 0) > 1e-12]
-    if gains:
-        amount, (owner, mint) = max(gains)
-        return owner, amount, mint
-    # Read the same way as the token balances above: a payload the node serves oddly
-    # yields no recipient, and the listener carries on. Subscripting here instead would
-    # end the run on one transaction, and the sell leg would be gone until it was noticed.
-    lamports = [
-        ((post - pre) / 1e9, keys[i])
-        for i, (pre, post) in enumerate(
-            zip(meta.get("preBalances") or [], meta.get("postBalances") or [], strict=False)
-        )
-        if i < len(keys) and keys[i] != solver and post > pre
-    ]
-    if not lamports:
-        return "", 0.0, ""
-    amount, owner = max(lamports)
-    return owner, amount, "SOL"
 
 
 async def listen(deadline, watched, emit, counts):
@@ -154,12 +123,13 @@ async def listen(deadline, watched, emit, counts):
                 solver = next((s for s in SOLVERS if s in signers), None)
                 if not solver:
                     continue
-                order = order_of(transaction["message"].get("instructions") or [])
+                instructions = transaction["message"].get("instructions") or []
+                order = order_of(instructions)
                 if not order:
                     # The solver's own plumbing rather than somebody's payout.
                     counts["solver transactions that are not payouts"] += 1
                     continue
-                recipient, amount, mint = credited(meta, keys, solver)
+                recipient, amount, mint = credited(instructions, meta, keys, solver)
                 if not recipient:
                     # An order id but nothing credited: counted, never dropped quietly.
                     counts["payouts whose recipient could not be read"] += 1

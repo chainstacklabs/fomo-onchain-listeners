@@ -92,7 +92,7 @@ with the same four arguments.
 - `Trade.app` is the application behind the wallet, read from its EIP-7702 implementation. FOMO is
   one of several tenants of Relay, so that value is the filter as well as the label: a listener
   emits the wallets carrying FOMO's delegation and nobody else's. On BNB Smart Chain, Base,
-  Ethereum and Monad other applications share the delegation, and a deposit from an operation a
+  Ethereum, Monad and Ink other applications share the delegation, and a deposit from an operation a
   paymaster paid for is theirs: it is counted, never emitted.
 - `kind` is `BUY`, `SELL`, `PAY`, `SWAP`, `FILL`, `PERP`, `IN`, `OUT`, or `OTHER`. `OTHER` means
   this transport received the trade but cannot classify it, which is not the same as disagreeing
@@ -133,7 +133,7 @@ EVM scripts can reach it.
 route's, whose transfers no filter on FOMO can see. Their rows cannot be attributed to FOMO on their
 own — `00` names a payout only when its id matches a sell it already saw. They reach those solvers
 over the same two pipes `03` and `04` reach the co-signer over; what differs is the wire, and `06`'s
-docstring names the three facts a Geyser update states differently.
+docstring names the four facts a Geyser update states differently.
 
 `07` and `08` read Hyperliquid, which streams only from its own public WebSocket, so the one
 endpoint they take from `.env` is an info node for the lookups, and the stream they subscribe to is

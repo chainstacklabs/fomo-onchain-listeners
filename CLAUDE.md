@@ -1,7 +1,7 @@
 # fomo-onchain-listeners
 
 Reverse-engineer how the **FOMO** trading app works onchain, on **Solana** and on every EVM chain
-it trades on — **Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium and Arc** — and on
+it trades on — **Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium, Arc, Ink and X Layer** — and on
 **Hyperliquid**, where its perpetual futures trade. Two outputs, interleaved rather than sequential: a technical reference in `docs/`, and
 standalone listeners and tools in `scripts/`. Every architectural claim is proven by a script that
 hits a node.

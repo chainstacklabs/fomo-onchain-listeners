@@ -12,8 +12,9 @@ else's. Hyperliquid's ledger feed is per account, and four of the ten accounts o
 follow are enough to hear all of it: this subscribes to the collector's and to each of the three
 solvers Relay names, of which one does all the sending today, and asks the node in
 `HYPERLIQUID_MAINNET_INFO` once per counterparty whether it approved FOMO's builder, the marker 07
-uses. Every account seen depositing or withdrawing for FOMO had approved the builder
-before its first deposit, and the transfers for other applications are counted.
+uses. A new FOMO account approves it seconds after its first deposit lands, so a deposit whose
+account has not is held and asked about again before it is called another application's.
+Transfers for other applications are counted.
 
 Emits IN for a deposit and OUT for a withdrawal, defined in shared/feed.py. `where` is the
 transfer's time in milliseconds and `key` its transaction hash. A transfer is any ledger entry
@@ -50,6 +51,11 @@ from shared.hyperliquid import (
 
 INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
 RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked again
+# Seconds between the looks at a deposit whose account has not approved the builder. The first
+# deposit opens the account and the app approves the builder on it next: 2 to 17 s later on 46
+# accounts out of 46 on 2026-12-30. A run that ends first asks one last time as it ends, and an
+# account still without the approval is then counted as undecided rather than as somebody else's.
+SECOND_LOOKS = (10, 20)
 CONFIRM = 30  # seconds every subscription has to be confirmed in
 FAILURES = 5  # failed lookups in a row that mean the node is gone, not one odd account
 LOOKUPS = 4  # approval lookups in flight on the node at once
@@ -129,9 +135,20 @@ async def listen(deadline, watched, emit, counts):
             asking.pop(account, None)
 
     async def handle(session, kind, account, entry):
+        cut_short = kind == "IN" and time.time() + sum(SECOND_LOOKS) > deadline
         fomo = await is_fomo(session, account)
+        for wait in SECOND_LOOKS if kind == "IN" else ():
+            if fomo:
+                break
+            await asyncio.sleep(max(0, min(wait, deadline - time.time())))
+            # Forget a "no" so the node is asked again, never a "yes" another transfer just got.
+            if account in cache and not approves(cache[account][0]):
+                del cache[account]
+            fomo = await is_fomo(session, account)
         if fomo is None:
             counts["transfers whose account could not be looked up"] += 1
+        elif not fomo and cut_short:
+            counts["deposits too close to the end of the run to tell whose"] += 1
         elif not fomo:
             counts[f"{'deposits' if kind == 'IN' else 'withdrawals'} for other applications"] += 1
         else:
@@ -196,13 +213,14 @@ async def listen(deadline, watched, emit, counts):
                     task.add_done_callback(tasks.discard)
                     task.add_done_callback(finished)
             if tasks:
-                _, late = await asyncio.wait(tasks, timeout=30)
-                if late:
-                    counts["transfers still being looked up 30 s after the run ended, not printed"] += len(late)
+                await asyncio.wait(tasks, timeout=30)
             if broken:
                 raise RuntimeError(broken[0])
         finally:
+            # Whatever is left, after those 30 s or because the socket died: received, so counted.
             owned = list(tasks)
+            if owned:
+                counts["transfers still being looked up when the run stopped, not printed"] += len(owned)
             for pending in owned:
                 pending.cancel()
             await asyncio.gather(*owned, return_exceptions=True)

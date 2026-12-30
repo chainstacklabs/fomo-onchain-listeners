@@ -81,6 +81,7 @@ from shared.evm import (
     intent_sent,
     moved_from,
     native_deposit,
+    nft_transfer,
     order_from_calldata,
     padded_topic,
     quantity,
@@ -331,8 +332,9 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
             app |= {w: codes[w] for w in buyers | depositors if w in codes}
             for tx, reply in zip(fill_txs, replies[wallets_end:txs_end], strict=True):
                 orders[tx] = order_from_calldata(result(reply))
-            # The native asset's own logs are not tokens leaving: see NATIVE_LOG.
-            sent = [log for reply in replies[txs_end:] for log in result(reply) if log["address"].lower() != NATIVE_LOG]
+            # The native asset's own logs are not tokens leaving, and neither is an NFT: see NATIVE_LOG.
+            left = [log for reply in replies[txs_end:] for log in result(reply)]
+            sent = [log for log in left if log["address"].lower() != NATIVE_LOG and not nft_transfer(log)]
             return app, sent
 
         async def resolve_tokens(payments, fill_logs, sent, at, others=()):
@@ -522,7 +524,8 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
             # A native transfer the chain logs as a `Transfer` matches the fill filter by topic
             # alone. It is not a token: on Arc it is cash, usually repeating the token's own log.
             logged_native = sum(1 for log in fill_logs if log["address"].lower() == NATIVE_LOG)
-            fill_logs = [log for log in fill_logs if log["address"].lower() != NATIVE_LOG]
+            nfts = sum(1 for log in fill_logs if nft_transfer(log))
+            fill_logs = [log for log in fill_logs if log["address"].lower() != NATIVE_LOG and not nft_transfer(log)]
             counts["user operations"] += len(op_logs)
             # The id event opens every trade and is read back out of the receipt; what is
             # neither a buy nor a sell is the route moving its own money.
@@ -557,6 +560,8 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
             # Counted once the sweep has succeeded, since a retried one sees them again.
             if others := sum(1 for log in intent_logs if topic(log) not in INTENT_TRADE_EVENTS):
                 counts["intent-route events that are not trades"] += others
+            if nfts:
+                counts["NFT transfers, not read"] += nfts
             if logged_native:
                 counts["native transfers the chain logs, not read"] += logged_native
             return True

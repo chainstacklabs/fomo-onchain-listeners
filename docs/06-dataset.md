@@ -5,7 +5,8 @@ it is written. The terminal is a hundred columns aimed at the eye; this file is 
 keep their symbol, wallets and mints are whole, and two rows join on `order_id`.
 
 The `<time>` in the filename is UTC, the same clock as every row's `at`, so a row and the file it
-came from can be read against each other without an offset in between.
+came from can be read against each other without an offset in between. Two listeners of one script
+started in the same second would share a name, so the second one's file ends in `-2`.
 
 ## Fields
 
@@ -14,7 +15,7 @@ came from can be read against each other without an offset in between.
 | `t` | float | seconds since this listener started, to a millisecond. Restarts at zero every run |
 | `at` | string | wall clock, ISO 8601 with a UTC offset. Use this to join anything outside the file |
 | `run` | string | the run that produced the row, matching the filename. Survives a concatenation |
-| `chain` | string | `SOL` for Solana; `RH`, `BSC`, `BASE`, `ETH`, `MON`, `ELY` or `ARC` for an EVM chain; `HL` for Hyperliquid |
+| `chain` | string | `SOL` for Solana; `RH`, `BSC`, `BASE`, `ETH`, `MON`, `ELY`, `ARC`, `INK` or `XLAY` for an EVM chain; `HL` for Hyperliquid |
 | `kind` | string | `BUY` `SELL` `PAY` `SWAP` `FILL` `PERP` `IN` `OUT` `OTHER`, defined in `shared/feed.py` |
 | `gave` | string | what left the wallet, as `<amount> <symbol>`, or one of the sentences below |
 | `got` | string | what arrived, same shape |
@@ -148,8 +149,8 @@ listeners in this repository on 2026-09-09, and the shapes are the ones
 `maintenance/verify_registry.py` re-verified against both mainnets the same day. What Relay keeps
 on a sell was measured on 2026-09-15 over the sells recorded on Robinhood Chain and the payouts
 recorded on Solana. The EVM chain codes, and payments on EVM chains settled as cash on Solana, are
-from recordings of every chain on 2026-10-30. The uniqueness of the order id was measured again
-on 2026-11-01 over 19,681 rows recorded on every chain on 2026-10-30, across Solana payments and
+from recordings of every chain on 2026-10-30, and Ink's and X Layer's codes from 2026-12-30. The
+uniqueness of the order id was measured again on 2026-11-01 over 19,681 rows recorded on every chain on 2026-10-30, across Solana payments and
 fills and EVM buys, sells and payments. The withdrawals were read on 2026-11-01: four Solana
 payments from a seven-minute recording of every chain on 2026-10-30 were settled by transactions on
 Ethereum and Base whose calldata carries the payment's order id and whose only USDC `Transfer` pays

@@ -7,7 +7,7 @@ the live chains whose endpoints are set: Robinhood Chain in depth, every other E
 contracts and cash below, and Solana. A chain without its endpoint is skipped and named. Relay's
 own chain has a separate RPC and is not covered.
 
-To look one up by eye: [robinscan.io](https://robinscan.io) for Robinhood Chain,
+To look one up by eye: [robin.etherscan.io](https://robin.etherscan.io) for Robinhood Chain,
 [bscscan.com](https://bscscan.com), [basescan.org](https://basescan.org),
 [etherscan.io](https://etherscan.io), and [solscan.io](https://solscan.io) for Solana.
 
@@ -17,14 +17,14 @@ replaced a piece that has gone quiet.
 
 ## Every EVM chain — account layer and Relay
 
-These sit at the same address on Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium
-and Arc, so one table serves them all.
+These sit at the same address on Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium,
+Arc, Ink and X Layer, so one table serves them all.
 
 | Address | What |
 |---|---|
 | `0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108` | the operations contract — ERC-4337 v0.8 EntryPoint, the only version FOMO uses |
 | `0xe6cae83bde06e4c305530e199d7217f42808555b` | `Simple7702Account`, the reference implementation wallets delegate to |
-| `0xef0100e6cae83bde06e4c305530e199d7217f42808555b` | not an address — the wallet code every FOMO account carries, and on BNB Smart Chain, Base, Ethereum and Monad other applications' accounts too |
+| `0xef0100e6cae83bde06e4c305530e199d7217f42808555b` | not an address — the wallet code every FOMO account carries, and on most of these chains other applications' accounts too |
 | `0x4cD00E387622C35bDDB9b4c962C136462338BC31` | Relay depository — deposits land here |
 | `0x5567954cD026CEbFE486062cb75848e0f1c12E58` | Relay router — a solver's fill calls it, and its calldata ends with the order id |
 | `0x0729E2a4716d9f7dD17858d5d504426D228697f7` | Relay executor — moves the tokens; fills originate here |
@@ -44,15 +44,15 @@ deposits; [`04-listening.md`](04-listening.md) has the rule.
 
 FOMO's second route across chains, described in [`05-crossing.md`](05-crossing.md). The contract
 and the relayers are at one address on every chain the route is deployed on: BNB Smart Chain,
-Robinhood Chain, Base and Elysium. Ethereum, Monad and Arc have neither.
+Robinhood Chain, Base, Elysium and Ink. Ethereum, Monad, Arc and X Layer do not have the contract.
 
 | Address | What |
 |---|---|
 | `0xa834e70303322d86e5dae95ee47e9c6a073d9812` | the intent contract — an ERC-1967 proxy, a different implementation on each chain. Emits the intent id beside every trade |
 | `0x9a3811b1afeadf2800b499eb234a7ab8f366dfbf` | a relayer — an EOA that sends fills |
-| `0xe950337f36e45c316c53c69a5f285487b54f0bad` | the other relayer — an EOA; the two send every fill between them |
+| `0xe950337f36e45c316c53c69a5f285487b54f0bad` | another relayer — an EOA. More have joined: eight sent the 58 fills on Ink in one hour of 2026-12-30, so match the contract, never the relayer |
 | `0xc39f7e7ea5f6b65a384e76cc6225f9b5a872fbc5` | the router on Elysium |
-| `0x0005ea38eb0a69d1253508ebdbdb9ea8cb26b5ef` | the router on Robinhood Chain and Base |
+| `0x0005ea38eb0a69d1253508ebdbdb9ea8cb26b5ef` | the router on Robinhood Chain, Base and Ink |
 | `0x0005ea70fa6dbd2efd17697d2351301adb6318b2` | the router on BNB Smart Chain |
 | `0x9fc4e320a181e88644a302d11f1f158ef0699e37` | paid in the native asset beside most fills; a 171-byte contract on every chain but Elysium, where it has no code |
 | `0x0d231a9a7bca60a33783fb8459cede96440e0a7d` | the EOA that created the intent contract on each chain |
@@ -71,6 +71,8 @@ The implementation behind the proxy on each chain is in
 | Monad | 143 | MON | USDC `0x754704Bc059F8C67012fEd69BC8A327a5aafb603` and USDT0 `0xe7cd86e13AC4309349F30B3435a9d337750fC82D`, 6 decimals |
 | Elysium | 99901 | HYPE | USDC `0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65`, 6 decimals |
 | Arc | 5042 | USDC, 18 decimals | USDC `0x3600000000000000000000000000000000000000`, 6 decimals — the same balance as the native asset |
+| Ink | 57073 | ETH | USDC `0x2d270e6886d130d724215a266106e6832161eaed`, 6 decimals |
+| X Layer | 196 | OKB | USDC `0xb6ceceab302e2e4948951ee7843fc24e92933061`, 6 decimals |
 
 The same symbol carries eighteen decimals on BNB Smart Chain and six everywhere else. Read
 `decimals()` per address, never per symbol.
@@ -107,9 +109,9 @@ chain carries a decimals mismatch across the pair. Read `decimals()` per address
 | Address | What |
 |---|---|
 | `AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51` | FOMO's co-signer — signs and pays for every transaction FOMO sends. The marker on this chain |
-| `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe` | Relay's payout solver — pays a sell's proceeds out as USDC, from whichever EVM chain the sell ran on. Not FOMO's, and shared with every other application Relay settles here |
-| `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` | a second solver Relay lists here, added in November 2026. No payout from it by 2026-12-15 |
-| `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` | a third, listed the same way. No transaction at all by 2026-12-15 |
+| `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` | Relay's payout solver — pays a sell's proceeds out as USDC, from whichever EVM chain the sell ran on. Not FOMO's, and shared with every other application Relay settles here |
+| `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe` | Relay's payout solver until 2026-12-17. A few payouts a day since |
+| `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` | a third solver Relay lists here. No transaction at all by 2026-12-30 |
 | `oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45` | the intent route's solver — receives a buy's USDC and pays a sell's USDC out, the intent id in a memo beside each |
 | `Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH` | the memo program the intent route writes its ids through — not one of the SPL memo programs |
 | `R4rNJHaffSUotNmqSKNEfDcJE8A7zJUkaoM5Jkd7cYX` | paid exactly 0.20 USDC beside a withdrawal that creates the recipient's USDC account. Also paid by transfers FOMO does not co-sign |
@@ -176,7 +178,8 @@ every recorded topic still the keccak of the signature beside it where a signatu
 and every cash token at the symbol and decimals above. Elysium's cash was read off 303 deposits
 made by wallets carrying FOMO's delegation over about 20 minutes on 2026-11-09, all of them USDC.
 Arc's was read off 25 such deposits over six hours on 2026-12-15, all of them the USDC token, and
-its contracts and cash were checked by the same script that day.
+its contracts and cash were checked by the same script that day. Ink's and X Layer's were read off 6
+and 78 such deposits on 2026-12-30, all of them USDC, and checked by the same script.
 The intent route's addresses — the contract's code and implementation on each chain, the relayers,
 the routers named in fills, the creator in each creation transaction — were read the same day. The cash on each chain was read off the deposits made by wallets
 carrying FOMO's delegation on 2026-10-30, and the paymaster `0x8888888888…` was tied to fun.xyz and

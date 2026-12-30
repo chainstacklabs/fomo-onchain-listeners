@@ -3,7 +3,7 @@
     "name": "Robinhood Chain",
     "chainId": 4663,
     "blockTimeSeconds": 0.101,
-    "explorer": "https://robinscan.io",
+    "explorer": "https://robin.etherscan.io",
     "verifiedAt": "2026-08-27"
   },
   "accountLayer": {
@@ -119,7 +119,8 @@
         "rh": "0x195e54c2b00dcbbadf74e0ff770a0a034ccf8ea2",
         "bsc": "0xef9263f6913ccdff8825f528d4551e122d1f556d",
         "base": "0xde17930b3f250f519ff00b1a9ae8191c970a1f74",
-        "elysium": "0x02d9f13210203b02ba627fbcf6e034a2e0ad025b"
+        "elysium": "0x02d9f13210203b02ba627fbcf6e034a2e0ad025b",
+        "ink": "0x02d9f13210203b02ba627fbcf6e034a2e0ad025b"
       },
       "codeSince": {
         "bsc": "2026-06-04",
@@ -128,17 +129,19 @@
       },
       "absentOn": [
         "eth",
-        "monad"
+        "monad",
+        "arc",
+        "xlayer"
       ],
       "fillCall": "0xeb46f6eb, or 0x4aae2e37 for a fill with no payment beside it - the relayers' calls that fill a buy; in both, ABI word 2 of the arguments is the buyer and word 4 the router."
     },
     "intentRelayer1": {
       "address": "0x9a3811b1afeadf2800b499eb234a7ab8f366dfbf",
-      "what": "EOA, one of the two relayers that send intent-route fills. An EOA on every chain."
+      "what": "EOA, one of the relayers that send intent-route fills. An EOA on every chain. There were two until November 2026; on 2026-12-30 eight sent Ink's 58 fills of one hour. Nothing keys on them."
     },
     "intentRelayer2": {
       "address": "0xe950337f36e45c316c53c69a5f285487b54f0bad",
-      "what": "EOA, the other relayer; the two share the fills about evenly. An EOA on every chain."
+      "what": "EOA, another relayer. An EOA on every chain."
     },
     "intentRouters": {
       "what": "The router the intent route swaps through, named in word 4 of a fill and called by a sell's operation. It differs per chain.",
@@ -823,12 +826,12 @@
     },
     "wsolMint": "So11111111111111111111111111111111111111112",
     "settlement": {
-      "solver": "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+      "solver": "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
       "standbySolvers": [
-        "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
+        "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
         "DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p"
       ],
-      "standbyNote": "Relay lists these two beside `solver` as its Solana solvers (api.relay.link/chains, read 2026-12-15) and announced on 2026-11-19 that it would move a share of new Solana requests to the first. Neither had paid anything out by 2026-12-15: the first holds one empty USDC account, opened 2026-12-08, and the second has no transactions. 05 and 06 read them anyway.",
+      "standbyNote": "Relay lists these two beside `solver` as its Solana solvers (api.relay.link/chains, read 2026-12-30). The first made every payout until 2026-12-17 and has made a few a day since: at noon UTC on 2026-12-17 it paid 45 a minute and `solver` none, at noon on 2026-12-19 it paid under 1 and `solver` 31. The second has no transactions. 05 and 06 read all three.",
       "what": "Delivers the proceeds of a sell made on an EVM chain as USDC on Solana: a plain spl-token transfer into the seller's token account carrying the 32-byte Relay order id in an spl-memo.",
       "memoPrograms": [
         "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
@@ -836,9 +839,10 @@
       ],
       "coSignerAbsent": "FOMO's co-signer signs nothing here and appears nowhere in the transaction, so blockSubscribe or gRPC filtered on the co-signer never delivers a settlement. The sell is visible on Robinhood Chain only.",
       "findingItAgain": "getSignaturesForAddress on the seller's wallet does not return these - an spl-token transfer names the token account, not its owner. Query the USDC token account from getTokenAccountsByOwner.",
-      "observed": "Over Robinhood blocks 57767865-57782865 (25 minutes), 166 deposits were settled by this address. Across 400 signatures on 15 sellers' USDC token accounts, all 120 memo-carrying deliveries came from it and no second solver appeared.",
+      "observed": "Over Robinhood blocks 57767865-57782865 (25 minutes) on 2026-09-08, 166 deposits were settled by F7p3dFrj…, the solver of the time. Across 400 signatures on 15 sellers' USDC token accounts, all 120 memo-carrying deliveries came from it and no second solver appeared.",
       "note": "Relay's solver addresses rotate the way the EVM chains' bundlers do. Re-check before relying on the address; the memo and the token-account rule hold regardless of who signs.",
-      "verifiedAt": "2026-09-08"
+      "swapPayouts": "A payout can buy the token owed and deliver it in one transaction: 67 of 746 payouts by `solver` on 2026-12-30. The pools gain tokens too, so the recipient is the owner of the account the last token transfer paid, not whoever gained most.",
+      "verifiedAt": "2026-12-30"
     },
     "verifiedAt": "2026-09-06",
     "intent": {
@@ -967,6 +971,31 @@
         }
       ],
       "verifiedAt": "2026-12-15"
+    },
+    "ink": {
+      "chainId": 57073,
+      "native": "ETH",
+      "cash": [
+        {
+          "address": "0x2d270e6886d130d724215a266106e6832161eaed",
+          "symbol": "USDC",
+          "decimals": 6
+        }
+      ],
+      "intentRoute": true,
+      "verifiedAt": "2026-12-30"
+    },
+    "xlayer": {
+      "chainId": 196,
+      "native": "OKB",
+      "cash": [
+        {
+          "address": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+          "symbol": "USDC",
+          "decimals": 6
+        }
+      ],
+      "verifiedAt": "2026-12-30"
     }
   },
   "hyperliquid": {

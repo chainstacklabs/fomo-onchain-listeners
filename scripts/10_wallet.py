@@ -1,7 +1,7 @@
 """One wallet's past on an EVM chain: is it FOMO's, and what has it done?
 
 The listeners only show what is happening now. This looks backwards at a single address
-and answers three questions about it: what kind of account it is, which FOMO operations it
+and answers three questions about it: what kind of account it is, which operations it
 has run, and which tokens have moved in and out. Reach for it when a listener shows a
 wallet worth a closer look, or to check that an address is FOMO's at all before building
 anything around it.
@@ -9,9 +9,11 @@ anything around it.
 A FOMO wallet is an ordinary address carrying one specific EIP-7702 delegation, and that
 code is the marker: bundler addresses rotate, and `getNonce()` on the account always reads
 zero because FOMO derives a fresh nonce namespace per operation. On BNB Smart Chain, Base,
-Ethereum and Monad other applications delegate to the same implementation, and they sponsor
+Ethereum, Monad and Ink other applications delegate to the same implementation, and they sponsor
 their operations through a paymaster, so an operation naming one is counted apart as not
-FOMO's. Every FOMO operation arrives as `executeBatch`, the wrapper the wallet runs, so that
+FOMO's. A few applications share the delegation and name no paymaster either, on X Layer above
+all, so what is listed is FOMO's only when it also trades through Relay or the intent route.
+Every FOMO operation arrives as `executeBatch`, the wrapper the wallet runs, so that
 is what the operation column names; pass a transaction to 11_split_bundle.py to see the calls inside
 one, and which logs in a shared bundle belong to this wallet.
 
@@ -38,7 +40,7 @@ import sys
 from eth_abi import decode as abi_decode
 from shared import cli, env
 from shared.cli import wallet_shaped
-from shared.evm import CHAINS, DELEGATION, ENTRYPOINT, FOMO_CODE, TRANSFER, USEROP
+from shared.evm import CHAINS, DELEGATION, ENTRYPOINT, FOMO_CODE, TRANSFER, USEROP, nft_transfer
 from web3 import Web3
 
 here = CHAINS[cli.evm_chain()]
@@ -106,10 +108,12 @@ def erc20(address, field, kind):
         return "?" if kind == "string" else None
 
 
-print(f"\n-- FOMO operations, blocks {lo}-{head} --")
+print(f"\n-- operations naming no paymaster, blocks {lo}-{head} --")
 ops = logs({"address": ENTRYPOINT, "topics": [USEROP, None, "0x" + "0" * 24 + who[2:].lower()]})
 # Topic 3 is the paymaster. FOMO's bundler pays the gas, so a FOMO operation names none; one
 # that does is another application sharing the delegation, and is counted rather than listed.
+# The reverse does not hold: a few applications name no paymaster either, so the heading states
+# the test and not the owner.
 sponsored = [log for log in ops if int(log["topics"][3].hex(), 16)]
 ops = [log for log in ops if not int(log["topics"][3].hex(), 16)]
 if not ops:
@@ -149,12 +153,18 @@ moves = 0
 for label, topics in (("IN ", [TRANSFER, None, padded]), ("OUT", [TRANSFER, padded])):
     for log in logs({"topics": topics}):
         moves += 1
+        other = "0x" + log["topics"][1 if label == "IN " else 2].hex()[-40:]
+        if nft_transfer(log):
+            print(
+                f"  {label} {'1 NFT':>22} {erc20(log['address'], 'symbol', 'string'):<10} "
+                f"{'from' if label == 'IN ' else 'to'} {other[:12]}…  blk {log['blockNumber']}"
+            )
+            continue
         decimals = erc20(log["address"], "decimals", "uint8")
         raw = int(log["data"].hex().replace("0x", "") or "0", 16)
         # Unscaled and marked when decimals could not be read, rather than divided by
         # a guessed 18, which prints a wrong number that looks right.
         shown = f"{raw / 10**decimals:>22.6f}" if decimals is not None else f"{'? ' + str(raw):>22}"
-        other = "0x" + log["topics"][1 if label == "IN " else 2].hex()[-40:]
         print(
             f"  {label} {shown} {erc20(log['address'], 'symbol', 'string'):<10} "
             f"{'from' if label == 'IN ' else 'to'} {other[:12]}…  blk {log['blockNumber']}"

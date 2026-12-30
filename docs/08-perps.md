@@ -82,9 +82,12 @@ a buy on an EVM chain is joined to its payment on Solana. That payment is a `PAY
 chain this repository reads as a token chain, and [`06-dataset.md`](06-dataset.md) counts it under
 `chain unknown`.
 
-The same lookup that marks a trade marks a deposit. Of the deposits in a 5-minute window on
-2026-12-09, every one whose recipient carried `TRYFOMO` went to an account that had approved the
-builder by the time it was looked up, seconds later: 22 of 22.
+The same lookup that marks a trade marks a deposit, with one catch: a new account's first deposit
+arrives before its approval. The deposit opens the account, and the app approves the builder on it
+next, 2 to 17 seconds later on all 46 new accounts timed on 2026-12-30. New accounts were 47 of the
+282 FOMO accounts that Relay's solver paid in six hours that day. So a deposit to an account that
+has not approved the builder is asked about again, 10 and 30 seconds after it landed, before it is
+called another application's.
 
 ## Listening
 
@@ -215,7 +218,9 @@ fills; the dead ends were each tried the same day. Which info requests a node an
 on Chainstack's Hyperliquid node. `maintenance/verify_registry.py` re-checks the builder, its cap
 and fee, the referral code, Relay's accounts, Relay's published list of its Hyperliquid solvers and
 every market's collateral. That list, and each listed solver's ledger history, was read on
-2026-12-15.
+2026-12-15. When a new account approves the builder was read on 2026-12-30: the solver's ledger marks a
+deposit that opened an account with a 1 USDC fee, and the approval's time is in the account's own
+transactions, which `userDetails` returns on the same Hyperliquid API that serves `txDetails`.
 
 From Hyperliquid's documentation, read on 2026-12-09: the meaning of the builder and sub-builder
 fields and their units, and the per-IP limits on connections, subscriptions, users and request

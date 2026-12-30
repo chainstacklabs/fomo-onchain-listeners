@@ -47,7 +47,7 @@ one off by name. Each takes the same three, shown here for Robinhood Chain:
   sol-blocks      blockSubscribe over a standard WSS; no paid add-on        [default]
   sol-off         leave Solana out
 
-  payouts-blocks  both payout solvers over blockSubscribe                  [default]
+  payouts-blocks  every payout solver over blockSubscribe                  [default]
   payouts-grpc    the same solvers over Yellowstone gRPC; needs Geyser
   payouts-off     leave the payouts out; a sell then ends where it left its chain
 

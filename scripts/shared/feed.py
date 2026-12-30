@@ -57,6 +57,7 @@ listener already decoded.
 Reference: docs/06-dataset.md, which documents the record this file writes.
 """
 
+import itertools
 import json
 import os
 import shutil
@@ -106,6 +107,8 @@ CHAINS = {
     "MON": "95",
     "ELY": "92",
     "ARC": "93",
+    "INK": "35;1",
+    "XLAY": "37;1",
     "SOL": "34",
     "HL": "94",
 }
@@ -252,6 +255,21 @@ def header(columns, chains):
     )
 
 
+def record(stem):
+    """(path, open file) for a new recording, never one another listener is already writing.
+
+    The name holds the script and the second it started, so one script started on two chains in
+    the same second asks for the same file. Opening it again would interleave the two runs and
+    corrupt both, so a name that is taken gets a number after it instead.
+    """
+    for n in itertools.count(1):
+        path = RUNS / f"{stem}{f'-{n}' if n > 1 else ''}.jsonl"
+        try:
+            return path, path.open("x")
+        except FileExistsError:
+            continue
+
+
 def start(script, *chains):
     """Print the header, open the sidecar, and hand back `(show, done)`.
 
@@ -263,8 +281,7 @@ def start(script, *chains):
     RUNS.mkdir(exist_ok=True)
     # UTC, because `run` is this stem and every row's `at` is UTC: stamping the name in
     # local time puts a whole timezone offset between the two timestamps in one record.
-    path = RUNS / f"{script}-{datetime.now(UTC):%Y%m%d-%H%M%S}.jsonl"
-    sidecar = path.open("w")
+    path, sidecar = record(f"{script}-{datetime.now(UTC):%Y%m%d-%H%M%S}")
     began = time.time()
     state = {"rows": 0, "last": began}
     # One id per run, so rows concatenated from several files can still be told apart:

@@ -34,6 +34,9 @@ class Chain(NamedTuple):
     native: str  # what a native deposit is paid in; 18 decimals on every one of these chains
     cash: tuple[str, ...]  # the quote tokens a sell is paid out of, lowercased: never the thing sold
     block_seconds: float  # how far apart blocks are, which sets how long silence is allowed to last
+    # The sequencer makes a block only when there is a transaction to put in it, so
+    # `block_seconds` is the shortest gap and a quiet hour stretches the average well past it.
+    on_demand: bool = False
 
 
 # Keyed by the name a transport is called after: `rh-logs`, `rh-blocks`, `rh-off`. Each row
@@ -47,6 +50,7 @@ CHAINS = {
         native="ETH",
         cash=("0x5fc5360d0400a0fd4f2af552add042d716f1d168",),  # USDG, six decimals
         block_seconds=0.1,
+        on_demand=True,
     ),
     "bsc": Chain(
         code="BSC",
@@ -95,6 +99,7 @@ CHAINS = {
         native="HYPE",
         cash=("0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",),  # USDC
         block_seconds=0.1,
+        on_demand=True,
     ),
     "arc": Chain(
         code="ARC",
@@ -106,6 +111,24 @@ CHAINS = {
         native="USDC",
         cash=("0x3600000000000000000000000000000000000000",),  # USDC, the ERC-20 face of the native asset
         block_seconds=0.5,
+    ),
+    "ink": Chain(
+        code="INK",
+        name="Ink",
+        variable="INK",
+        chain_id=57073,
+        native="ETH",
+        cash=("0x2d270e6886d130d724215a266106e6832161eaed",),  # USDC
+        block_seconds=1.0,
+    ),
+    "xlayer": Chain(
+        code="XLAY",
+        name="X Layer",
+        variable="XLAYER",
+        chain_id=196,
+        native="OKB",
+        cash=("0xb6ceceab302e2e4948951ee7843fc24e92933061",),  # USDC
+        block_seconds=1.0,
     ),
 }
 
@@ -122,7 +145,7 @@ BURN = "0x0000000000000000000000000000000000000000"
 
 # FOMO's second route across chains, which skips Relay. A sell sends the native asset from
 # the wallet's own operation into this contract, which names the Solana recipient; a buy is one
-# of two relayers calling it to swap its own native inventory into the token and deliver it. Every
+# of several relayers calling it to swap its own native inventory into the token and deliver it. Every
 # trade through it opens with an id event, whose data is the same intent id the Solana leg
 # carries in its memo, so the two legs join on it the way a Relay order id joins them.
 INTENT = "0xa834e70303322d86e5dae95ee47e9c6a073d9812"
@@ -210,6 +233,16 @@ def topic(log, index=0):
     raw = log["topics"][index]
     raw = raw if isinstance(raw, str) else raw.hex()
     return "0x" + raw.removeprefix("0x").rjust(64, "0")
+
+
+def nft_transfer(log):
+    """Whether a `Transfer` moved an NFT rather than an amount of a token.
+
+    ERC-721 shares ERC-20's event signature, so topic 0 cannot tell them apart; it indexes the
+    token id as a fourth topic and leaves the data empty. A hybrid token burns NFTs in the same
+    call that moves its balance, and read as a token the burn is an amount of nothing.
+    """
+    return topic(log) == TRANSFER and len(log["topics"]) == 4
 
 
 def sponsored(operation):
@@ -391,7 +424,7 @@ def moved_from(logs, user, start, end, cash):
     into Relay is.
     """
     for log in logs:
-        if topic(log) != TRANSFER or len(log["topics"]) < 3 or log["address"].lower() in (*cash, NATIVE_LOG):
+        if topic(log) != TRANSFER or len(log["topics"]) != 3 or log["address"].lower() in (*cash, NATIVE_LOG):
             continue
         if start < int(log["logIndex"], 16) < end and address_in_topic(log, 1).lower() == user.lower():
             return log["address"], int(log["data"][2:] or "0", 16)
@@ -404,7 +437,7 @@ def delivered_to(logs, buyer):
         (log["address"], int(log["data"][2:] or "0", 16))
         for log in logs
         if topic(log) == TRANSFER
-        and len(log["topics"]) > 2
+        and len(log["topics"]) == 3
         and log["address"].lower() != NATIVE_LOG
         and address_in_topic(log, 2).lower() == buyer.lower()
     ]

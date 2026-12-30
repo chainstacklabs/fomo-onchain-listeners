@@ -23,10 +23,10 @@ is the solver's own. On an EVM chain the subscriptions are on contracts and see 
 Solana the subscription is on a signer and sees only what FOMO signs.
 [`05-crossing.md`](05-crossing.md) describes both routes.
 
-Every EVM chain FOMO trades on — Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium
-and Arc — runs Relay's contracts and the account layer at the same addresses, and the intent route's
-contract is at one address on Robinhood Chain, BNB Smart Chain, Base and Elysium, so everything below under **EVM
-chains** holds on each of them, and one listener reads any of them with the chain named.
+Every EVM chain FOMO trades on — Robinhood Chain, BNB Smart Chain, Base, Ethereum, Monad, Elysium,
+Arc, Ink and X Layer — runs Relay's contracts and the account layer at the same addresses, and the intent route's
+contract is at one address on Robinhood Chain, BNB Smart Chain, Base, Elysium and Ink, so everything
+below under **EVM chains** holds on each of them, and one listener reads any of them with the chain named.
 
 The payment for a crossing buy carries an amount and an opaque identifier, by either route. Nothing
 public names the token before the fill — not the origin chain, and not
@@ -53,7 +53,7 @@ on both sides of the hops that reach the user. Say which one a number is.
 
 The implementation FOMO's wallets run is the reference `Simple7702Account`, deployed at one address
 on every chain, so the delegation names FOMO only where nobody else uses it. On BNB Smart Chain,
-Base, Ethereum and Monad other applications do, and their operations come through the same bundler
+Base, Ethereum, Monad and Ink other applications do, and their operations come through the same bundler
 fleet. What separates them is who pays: FOMO's bundler absorbs the gas and a FOMO operation names no
 paymaster, while the other applications sponsor theirs through one, named in topic 3 of
 `UserOperationEvent`. A deposit is FOMO's when its depositor carries the delegation **and** the
@@ -69,8 +69,13 @@ address, never for the routers and pools the same fill moves tokens through. A f
 address that no FOMO payment claims is counted, since it is either another application's user or a
 payment the Solana leg has not decoded yet.
 
-Both tests describe the applications seen sharing the delegation, which all use a paymaster. One
-that pays its own gas on the same delegation would pass them, and none has been seen.
+One kind of application passes both tests: one that shares the delegation and names no paymaster
+either. On BNB Smart Chain, over five minutes on 2026-12-30, 15 wallets ran 41 such operations, all
+swaps that stay on the chain, while FOMO's ran 97 through the two routes. On Robinhood Chain and
+Base a ring of a few wallets passes one token around the same way, and on X Layer 151 operations in
+four minutes switched wallets on without moving a token. None of these operations touches
+either route, so none reaches the feed; a count of unsponsored operations includes them. Nearly all
+come from ordinary bundlers, where every operation through a route came from the `0x4337…` fleet.
 
 The intent route is held to the same tests: a send into its contract is FOMO's when the sender
 carries the delegation and its operation names no paymaster, and a fill is FOMO's when the buyer
@@ -190,6 +195,10 @@ none. A buy fill is an ERC-20 `Transfer`, so a plain native send out of Relay's 
 on Arc as on the chains that log no native transfers at all: it is cash arriving, not a token
 bought.
 
+It matches NFT transfers too. ERC-721 shares the event signature, indexes the token id as a fourth
+topic and leaves the data empty, and a hybrid token burns NFTs in the same call that sells its
+balance. Read a `Transfer` as an amount only when it has exactly three topics.
+
 Check that a log has topics before reading `topics[0]`. An anonymous event carries none, and the 0x
 Settler in FOMO's route emits them — rarely inside a bundle, steadily on its own address — so a
 decoder that indexes the first topic unconditionally dies on a real transaction rather than a
@@ -210,8 +219,9 @@ same-chain trades together, because both are transactions FOMO signed. Ask for w
 rather than logs: the classification below reads balances, and a log line does not carry them.
 
 **Sell payouts.** Whole transactions mentioning any solver: Relay's three —
-`F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, which has made every payout so far,
-`4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` and `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` —
+`4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3`, which makes nearly every payout,
+`F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, which made them until 2026-12-17 and still makes a
+few a day, and `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p`, which has made none —
 and the intent route's, `oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45`. The co-signer's filter cannot
 reach these — see below — and this one is not a FOMO feed, so a payout is FOMO's only by its id.
 `blockSubscribe` takes one account, so it is four subscriptions on one socket; gRPC takes all four
@@ -270,9 +280,12 @@ Two instructions have to be decoded by hand; everything else is read from balanc
 | the memo programs beside a solver's transfer | which sell a payout settles | from Relay's solver, two memos: the 32-byte order id as hex, and a unix timestamp. The order id is the one that joins |
 | `Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH` beside an intent transfer | which trade it pays for or settles | one memo: `{"intentId":"<id>"}` on a buy payment, the bare id on a payout. This program is not an SPL memo program, and a decoder that knows only those never reads it |
 
-A payout itself needs no instruction decoding: it is a plain `spl-token` transfer, not
-`transferChecked`, so the instruction names no mint. Read the mint from the source token account
-instead, and the recipient from the balance that grew.
+Read a payout's recipient off its last token transfer, not off the balance that grew most. FOMO's
+are one plain transfer, but Relay's solver also buys the token it owes and delivers it in the same
+transaction, 67 of 746 payouts on 2026-12-30, and there the pools gain tokens too; seven of those 67
+come out with another recipient when the largest gain is taken. The transfer names a token account: its owner and mint
+are in the transaction's token balances. When that owner is the solver itself, or no token moved,
+the payout is native SOL, and the recipient is the account whose lamports grew.
 
 One thing the co-signer does not cover: the payout of a sell executed on an EVM chain. A solver
 signs and pays for that transfer, FOMO's co-signer appears nowhere in it, and a subscription
@@ -302,7 +315,7 @@ the feed to specific users.
 
 Every subscription above arrives over one of two pipes, and the pipes differ in what they carry and
 in how they fail. The subsections below are what `00` names on the command line: each EVM chain is
-`<chain>-logs` or `<chain>-blocks` — `rh`, `bsc`, `base`, `eth`, `monad`, `elysium`, `arc` — Solana is
+`<chain>-logs` or `<chain>-blocks` — `rh`, `bsc`, `base`, `eth`, `monad`, `elysium`, `arc`, `ink`, `xlayer` — Solana is
 `sol-grpc` or `sol-blocks`, and the payouts are `payouts-blocks` or `payouts-grpc` — a third
 subject rather than a third Solana pipe, because it reads the solvers, not FOMO. Hyperliquid's two
 subjects, `perps-ws` and `margin-ws`, have one pipe each.
@@ -477,7 +490,15 @@ executor fills, and depository deposits; the first was re-measured on 2026-09-08
 where 246 of 247 operations came from wallets carrying FOMO's delegation. The sell payout was
 confirmed on 2026-09-08: over Robinhood blocks 57767865–57782865 one solver settled 166 of the
 deposits in that window, and all 120 memo-carrying deliveries into a sample of 15 sellers' token
-accounts came from the same address.
+accounts came from the same address, the solver of the time.
+
+On 2026-12-30 every listener was held against an independent read of the same
+blocks, slots or ledgers. The payout recipients were settled the same day on 746
+payouts by Relay's current solver: on the 61 token payouts whose transaction also names the
+recipient's wallet, by creating its token account, the last transfer led to that wallet every time. The
+third kind of tenant was read off BNB Smart Chain's operations contract that day: 95 of the 97
+operations through a route came from wallets the listeners had recorded before, and none of the 41
+swaps outside both did.
 
 The Solana instruction layouts — the deposit's discriminator, amount and order-id offsets, and the
 two memos beside a payout — were re-read from mainnet transactions on 2026-09-09.
@@ -495,6 +516,12 @@ off the receipts of FOMO deposits that day. Over twelve hours, Relay's executor 
 reached a wallet carrying FOMO's delegation. Both EVM transports were run alone on Arc and checked
 against `eth_getLogs` over the same blocks.
 
+Ink and X Layer were added on 2026-12-30, off FOMO's help page, which lists both. Both EVM
+transports were run on each and checked against `eth_getLogs` over the same blocks. In a 150-second
+recording of the two chains and Solana that day, over gRPC, 5 crossing buys joined their payment on
+Solana and 7 sells their payout. The two gRPC listeners were checked the same day against the
+signatures Solana lists for the co-signer and the solvers.
+
 The intent route and Elysium were added on 2026-11-09, Elysium's launch day. A ten-minute recording
 of Robinhood Chain, BNB Smart Chain, Elysium and Solana that day held 710 FOMO payments on Solana
 through the intent route and 239 through Relay; on the three EVM chains, 631 buys and 262 sells
@@ -502,7 +529,7 @@ through the intent route and 51 buys and 52 sells through Relay. 891 intent ids 
 to an EVM leg in the same run. Both EVM transports then agreed on every trade on Robinhood Chain,
 BNB Smart Chain and Elysium over 120 seconds, 155 trades with none missed and no classification
 disagreement. The intent route's memo program was read off the intent solver's own transactions
-the same day, and the two relayers and their two call shapes off the sender and selector of every
+the same day, and the relayers and their two call shapes off the sender and selector of every
 fill over 20 to 40 minutes on the same three chains. On Elysium [`maintenance/probe_chain.py`](../scripts/maintenance/probe_chain.py) found every
 contract present, 171 of 172 senders through version 0.8 carrying the delegation, every one of
 their operations submitted by the `0x4337…` fleet and none naming a paymaster. All 135 `OUT` rows in
