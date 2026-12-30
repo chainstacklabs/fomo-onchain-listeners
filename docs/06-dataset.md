@@ -5,7 +5,8 @@ it is written. The terminal is a hundred columns aimed at the eye; this file is 
 keep their symbol, wallets and mints are whole, and two rows join on `order_id`.
 
 The `<time>` in the filename is UTC, the same clock as every row's `at`, so a row and the file it
-came from can be read against each other without an offset in between.
+came from can be read against each other without an offset in between. Two listeners of one script
+started in the same second would share a name, so the second one's file ends in `-2`.
 
 ## Fields
 

@@ -69,8 +69,10 @@ address, never for the routers and pools the same fill moves tokens through. A f
 address that no FOMO payment claims is counted, since it is either another application's user or a
 payment the Solana leg has not decoded yet.
 
-Both tests describe the applications seen sharing the delegation, which all use a paymaster. One
-that pays its own gas on the same delegation would pass them, and none has been seen.
+One kind of application passes both tests: one that shares the delegation and names no paymaster
+either. BNB Smart Chain has it: over five minutes on 2026-12-30, 15 wallets ran 41 such operations,
+all swaps that stay on the chain, while FOMO's ran 97 through the two routes. None of the 41
+touched either route, so none reaches the feed; a count of unsponsored operations includes them.
 
 The intent route is held to the same tests: a send into its contract is FOMO's when the sender
 carries the delegation and its operation names no paymaster, and a fill is FOMO's when the buyer
@@ -210,8 +212,9 @@ same-chain trades together, because both are transactions FOMO signed. Ask for w
 rather than logs: the classification below reads balances, and a log line does not carry them.
 
 **Sell payouts.** Whole transactions mentioning any solver: Relay's three —
-`F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, which has made every payout so far,
-`4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` and `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` —
+`4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3`, which makes nearly every payout,
+`F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe`, which made them until 2026-12-17 and still makes a
+few a day, and `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p`, which has made none —
 and the intent route's, `oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45`. The co-signer's filter cannot
 reach these — see below — and this one is not a FOMO feed, so a payout is FOMO's only by its id.
 `blockSubscribe` takes one account, so it is four subscriptions on one socket; gRPC takes all four
@@ -270,9 +273,12 @@ Two instructions have to be decoded by hand; everything else is read from balanc
 | the memo programs beside a solver's transfer | which sell a payout settles | from Relay's solver, two memos: the 32-byte order id as hex, and a unix timestamp. The order id is the one that joins |
 | `Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH` beside an intent transfer | which trade it pays for or settles | one memo: `{"intentId":"<id>"}` on a buy payment, the bare id on a payout. This program is not an SPL memo program, and a decoder that knows only those never reads it |
 
-A payout itself needs no instruction decoding: it is a plain `spl-token` transfer, not
-`transferChecked`, so the instruction names no mint. Read the mint from the source token account
-instead, and the recipient from the balance that grew.
+Read a payout's recipient off its last token transfer, not off the balance that grew most. FOMO's
+are one plain transfer, but Relay's solver also buys the token it owes and delivers it in the same
+transaction, 67 of 746 payouts on 2026-12-30, and there the pools gain tokens too; seven of those 67
+come out with another recipient when the largest gain is taken. The transfer names a token account: its owner and mint
+are in the transaction's token balances. When that owner is the solver itself, or no token moved,
+the payout is native SOL, and the recipient is the account whose lamports grew.
 
 One thing the co-signer does not cover: the payout of a sell executed on an EVM chain. A solver
 signs and pays for that transfer, FOMO's co-signer appears nowhere in it, and a subscription
@@ -477,7 +483,15 @@ executor fills, and depository deposits; the first was re-measured on 2026-09-08
 where 246 of 247 operations came from wallets carrying FOMO's delegation. The sell payout was
 confirmed on 2026-09-08: over Robinhood blocks 57767865–57782865 one solver settled 166 of the
 deposits in that window, and all 120 memo-carrying deliveries into a sample of 15 sellers' token
-accounts came from the same address.
+accounts came from the same address, the solver of the time.
+
+On 2026-12-30 every listener but the two gRPC ones was held against an independent read of the same
+blocks, slots or ledgers. The payout recipients were settled the same day on 746
+payouts by Relay's current solver: on the 61 token payouts whose transaction also names the
+recipient's wallet, by creating its token account, the last transfer led to that wallet every time. The
+third kind of tenant was read off BNB Smart Chain's operations contract that day: 95 of the 97
+operations through a route came from wallets the listeners had recorded before, and none of the 41
+swaps outside both did.
 
 The Solana instruction layouts — the deposit's discriminator, amount and order-id offsets, and the
 two memos beside a payout — were re-read from mainnet transactions on 2026-09-09.

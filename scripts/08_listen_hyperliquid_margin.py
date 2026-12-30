@@ -12,8 +12,9 @@ else's. Hyperliquid's ledger feed is per account, and four of the ten accounts o
 follow are enough to hear all of it: this subscribes to the collector's and to each of the three
 solvers Relay names, of which one does all the sending today, and asks the node in
 `HYPERLIQUID_MAINNET_INFO` once per counterparty whether it approved FOMO's builder, the marker 07
-uses. Every account seen depositing or withdrawing for FOMO had approved the builder
-before its first deposit, and the transfers for other applications are counted.
+uses. A new FOMO account approves it seconds after its first deposit lands, so a deposit whose
+account has not is held and asked about again before it is called another application's.
+Transfers for other applications are counted.
 
 Emits IN for a deposit and OUT for a withdrawal, defined in shared/feed.py. `where` is the
 transfer's time in milliseconds and `key` its transaction hash. A transfer is any ledger entry
@@ -50,6 +51,10 @@ from shared.hyperliquid import (
 
 INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
 RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked again
+# Seconds between the looks at a deposit whose account has not approved the builder. The first
+# deposit opens the account and the app approves the builder on it next: 2 to 17 s later on 46
+# accounts out of 46 on 2026-12-30. A run that ends first asks one last time as it ends.
+SECOND_LOOKS = (10, 20)
 CONFIRM = 30  # seconds every subscription has to be confirmed in
 FAILURES = 5  # failed lookups in a row that mean the node is gone, not one odd account
 LOOKUPS = 4  # approval lookups in flight on the node at once
@@ -130,6 +135,12 @@ async def listen(deadline, watched, emit, counts):
 
     async def handle(session, kind, account, entry):
         fomo = await is_fomo(session, account)
+        for wait in SECOND_LOOKS if kind == "IN" else ():
+            if fomo is not False:
+                break
+            await asyncio.sleep(max(0, min(wait, deadline - time.time())))
+            cache.pop(account, None)
+            fomo = await is_fomo(session, account)
         if fomo is None:
             counts["transfers whose account could not be looked up"] += 1
         elif not fomo:

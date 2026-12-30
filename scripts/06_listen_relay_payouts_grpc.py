@@ -8,17 +8,19 @@ list, so one stream reaches every solver, and this reads the same flow as
 05_listen_relay_payouts_blocks.py one commitment earlier.
 
 Payouts call no program of their route and emit no event. The id travels in a memo — Relay's
-32-byte order id, or the intent id — and about one in ten of Relay's payouts is native SOL
-rather than a token, so lamport gains are read whenever no token moved. Both rules are 05's;
-what differs here is the wire.
+32-byte order id, or the intent id — and many of Relay's payouts are native SOL rather than a
+token, so lamport gains are read whenever no token was delivered. A payout can also swap on the
+way, so its recipient is whoever the last token transfer paid. The rules are 05's; what differs
+here is the wire.
 
-Three things are read differently from a Geyser update than from a parsed block:
+Four things are read differently from a Geyser update than from a parsed block:
 
   * A memo arrives as raw instruction data rather than as a parsed string, so the order id
     is decoded out of the bytes.
   * `message.account_keys` stops at the accounts the transaction carries itself. Anything
     loaded from an address lookup table follows it in `meta`, and the balance arrays are
     indexed over the two together — see `keys_of`.
+  * A token transfer is raw instruction data too, told by its first byte.
   * Balances are protobuf fields rather than JSON, and the amounts are strings either way.
 
 The tally counts slots rather than blocks: this stream delivers one transaction at a time,
@@ -55,9 +57,13 @@ import grpc
 from geyser.generated import geyser_pb2_grpc
 from shared import cli, env, geyser
 from shared.feed import Trade
-from shared.solana import MEMO_PROGRAMS, SOLVERS, mint_name, payout_id
+from shared.solana import MEMO_PROGRAMS, SOLVERS, TOKEN_PROGRAMS, mint_name, payout_id
 
 ENDPOINT = env.optional("GEYSER_ENDPOINT")
+
+# The first byte of a token program's transfer instructions; the last is Token-2022's alone,
+# an extension's opcode and then its own.
+TRANSFER, TRANSFER_CHECKED, TRANSFER_WITH_FEE = b"\x03", b"\x0c", b"\x1a\x01"
 
 
 def keys_of(message, meta):
@@ -90,29 +96,55 @@ def order_of(message, keys):
     return ""
 
 
-def credited(meta, keys, solver):
-    """(recipient, amount, mint) of the largest gain that is not the solver's own.
+def delivered(message, meta, keys):
+    """The index of the token account the last token transfer paid into, or None.
 
-    Tokens first, then lamports. A payout can be native SOL — a system transfer carrying
-    the order id in a memo, with no token account anywhere in the transaction — and
-    reading only token balances drops those without noticing. Any lamport gain counts,
-    however small: nothing but the recipient gains in a native payout, and payouts of a
-    few hundred lamports are real ones.
+    A solver that does not hold the token owed buys it inside the payout, and every pool the
+    swap runs through gains a token too. Amounts of different tokens do not compare, so the
+    largest gain can be a pool's; the delivery is the transfer that comes last. Nothing is
+    parsed here, so a transfer is known by its first byte: `Transfer` names the destination
+    second, `TransferChecked` and the fee-charging `TransferCheckedWithFee` third.
     """
+    calls = {inner.index: inner.instructions for inner in meta.inner_instructions}
+    account = None
+    for index, instruction in enumerate(message.instructions):
+        for call in (instruction, *calls.get(index, [])):
+            if call.program_id_index >= len(keys) or keys[call.program_id_index] not in TOKEN_PROGRAMS:
+                continue
+            position = 1 if call.data[:1] == TRANSFER else 2
+            if (call.data[:1] in (TRANSFER, TRANSFER_CHECKED) or call.data[:2] == TRANSFER_WITH_FEE) and len(
+                call.accounts
+            ) > position:
+                account = call.accounts[position]
+    return account
+
+
+def credited(message, meta, keys, solver):
+    """(recipient, amount, mint) of what the payout delivered.
+
+    The owner of the token account the last token transfer paid into. When that is nobody's
+    or the solver's own, the payout is native SOL: a system transfer carrying the order id in
+    a memo, straight from the solver's balance or out of wrapped SOL it has just unwrapped, so
+    reading only tokens drops it without noticing. Any lamport gain counts there, however
+    small: nothing but the recipient gains, and payouts of a few hundred lamports are real ones.
+    """
+    account = delivered(message, meta, keys)
 
     def held(balances):
         totals = {}
         for balance in balances:
-            if balance.owner and balance.owner != solver:
-                key = (balance.owner, balance.mint)
-                totals[key] = totals.get(key, 0) + float(balance.ui_token_amount.ui_amount_string or 0)
+            key = (balance.owner, balance.mint)
+            totals[key] = totals.get(key, 0) + float(balance.ui_token_amount.ui_amount_string or 0)
+            if balance.account_index == account:
+                paid.add(key)
         return totals
 
+    paid = set()
     before, after = held(meta.pre_token_balances), held(meta.post_token_balances)
-    gains = [(after[k] - before.get(k, 0), k) for k in after if after[k] - before.get(k, 0) > 1e-12]
-    if gains:
-        amount, (owner, mint) = max(gains)
-        return owner, amount, mint
+    for owner, mint in paid:
+        amount = after.get((owner, mint), 0) - before.get((owner, mint), 0)
+        if owner and owner != solver and amount > 0:
+            return owner, amount, mint
     lamports = [
         ((post - pre) / 1e9, keys[i])
         for i, (pre, post) in enumerate(zip(meta.pre_balances, meta.post_balances, strict=False))
@@ -178,7 +210,7 @@ async def listen(deadline, watched, emit, counts):
                 # The solver's own plumbing rather than somebody's payout.
                 counts["solver transactions that are not payouts"] += 1
                 continue
-            recipient, amount, mint = credited(meta, keys, solver)
+            recipient, amount, mint = credited(message, meta, keys, solver)
             if not recipient:
                 # An order id but nothing credited: counted, never dropped quietly.
                 counts["payouts whose recipient could not be read"] += 1

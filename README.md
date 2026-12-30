@@ -82,7 +82,7 @@ prints one feed. Every transport also runs on its own.
 | [`05_listen_relay_payouts_blocks.py`](scripts/05_listen_relay_payouts_blocks.py) | Solana | `FILL` a solver paying out on Solana: a sell, or cash moving back | `blockSubscribe` |
 | [`06_listen_relay_payouts_grpc.py`](scripts/06_listen_relay_payouts_grpc.py) | Solana | the same, one commitment earlier | Yellowstone gRPC |
 | [`07_listen_hyperliquid_trades.py`](scripts/07_listen_hyperliquid_trades.py) | Hyperliquid | `PERP` a perps fill by a FOMO account, maker or taker | `trades` on every market, lookups on your node |
-| [`08_listen_hyperliquid_margin.py`](scripts/08_listen_hyperliquid_margin.py) | Hyperliquid | `IN`/`OUT` margin moved through Relay | two ledger subscriptions |
+| [`08_listen_hyperliquid_margin.py`](scripts/08_listen_hyperliquid_margin.py) | Hyperliquid | `IN`/`OUT` margin moved through Relay | ledger subscriptions on four Relay accounts |
 
 EVM listeners take the chain first: `rh`, `bsc`, `base`, `eth`, `monad`, `elysium` or `arc`.
 
@@ -103,7 +103,7 @@ dropped. Every kind is defined once in [`scripts/shared/feed.py`](scripts/shared
 | Solana | `sol-blocks`, `sol-grpc`, `sol-off` | blocks is `confirmed` on a standard WSS; gRPC is `processed` and needs Geyser |
 | Payouts | `payouts-blocks`, `payouts-grpc`, `payouts-off` | the far leg of a sell; off, a sell ends where it left its chain |
 | Perps | `perps-ws`, `perps-off` | Hyperliquid's public WebSocket, one lookup per new account |
-| Margin | `margin-ws`, `margin-off` | two ledger subscriptions on the same WebSocket |
+| Margin | `margin-ws`, `margin-off` | four ledger subscriptions on the same WebSocket |
 
 ```bash
 uv run scripts/00_listen_fomo.py 60 sol-grpc payouts-grpc          # Geyser where it helps

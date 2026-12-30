@@ -34,6 +34,9 @@ class Chain(NamedTuple):
     native: str  # what a native deposit is paid in; 18 decimals on every one of these chains
     cash: tuple[str, ...]  # the quote tokens a sell is paid out of, lowercased: never the thing sold
     block_seconds: float  # how far apart blocks are, which sets how long silence is allowed to last
+    # The sequencer makes a block only when there is a transaction to put in it, so
+    # `block_seconds` is the shortest gap and a quiet hour stretches the average well past it.
+    on_demand: bool = False
 
 
 # Keyed by the name a transport is called after: `rh-logs`, `rh-blocks`, `rh-off`. Each row
@@ -47,6 +50,7 @@ CHAINS = {
         native="ETH",
         cash=("0x5fc5360d0400a0fd4f2af552add042d716f1d168",),  # USDG, six decimals
         block_seconds=0.1,
+        on_demand=True,
     ),
     "bsc": Chain(
         code="BSC",
@@ -95,6 +99,7 @@ CHAINS = {
         native="HYPE",
         cash=("0xb47c4c8f73f009cc0c0d3f92b388d13e293f0b65",),  # USDC
         block_seconds=0.1,
+        on_demand=True,
     ),
     "arc": Chain(
         code="ARC",

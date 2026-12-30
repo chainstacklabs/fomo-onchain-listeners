@@ -37,13 +37,14 @@ NATIVE_DEPOSIT_DISCRIMINATOR = bytes.fromhex("0d9e0ddf5fd51c06")
 # The other direction. A sell executed on an EVM chain pays out here, and a solver
 # signs that transfer rather than FOMO, so the co-signer is not in it and no listener
 # keyed on the co-signer receives it; `05` and `06` key on the solvers. The order id
-# travels in a memo. Relay names three payout solvers here. Every payout so far has come from
-# the first; Relay added the other two in November 2026 and had moved no payout to them by
-# 2026-12-15. All three are read, because a payout from a solver nobody reads is a sell that
-# looks as if it never settled, and maintenance/verify_registry.py fails when Relay's list moves.
+# travels in a memo. Relay names three payout solvers here. The first took the payouts over from
+# the second between 2026-12-17 and 2026-12-19, and the second still makes a few a day; the
+# third has made none. All three are read, because a payout from a solver nobody reads is a sell
+# that looks as if it never settled, and maintenance/verify_registry.py fails when Relay's list
+# moves.
 RELAY_SOLVERS = (
-    "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
     "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
+    "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
     "DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p",
 )
 # The two SPL memo programs, and a third the intent route writes its ids through. A memo
@@ -53,6 +54,9 @@ MEMO_PROGRAMS = {
     "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo",
     "Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH",
 }
+
+# The two token programs. A payout's recipient is read off the last transfer through either.
+TOKEN_PROGRAMS = {"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"}
 
 # FOMO's second route across chains, and since October 2026 the one most of its cross-chain
 # trades take. No program is called on this side: a buy is a plain USDC transfer to this
@@ -147,6 +151,71 @@ def classify(moved, programs, paid):
     # Nothing the wallet owns changed: it signed, but the movement was somebody else's.
     # Reported rather than dropped, so the feed cannot look complete while omitting it.
     return "OTHER", "", NOTHING_MOVED, ""
+
+
+def delivered(instructions, meta):
+    """The token account the transaction's last token transfer paid into, or None.
+
+    A solver that does not hold the token owed buys it inside the payout, and every pool the
+    swap runs through gains a token too. Amounts of different tokens do not compare, so the
+    largest gain can be a pool's; the delivery is the transfer that comes last. A top-level
+    instruction's own calls sit under its index in `innerInstructions`.
+    """
+    calls = {inner["index"]: inner["instructions"] for inner in meta.get("innerInstructions") or []}
+    account = None
+    for index, instruction in enumerate(instructions):
+        for call in (instruction, *calls.get(index, [])):
+            parsed = call.get("parsed")
+            if call.get("programId") not in TOKEN_PROGRAMS or not isinstance(parsed, dict):
+                continue
+            if str(parsed.get("type")).startswith("transfer"):
+                account = (parsed.get("info") or {}).get("destination")
+    return account
+
+
+def credited(instructions, meta, keys, solver):
+    """(recipient, amount, mint) of what the payout delivered.
+
+    The owner of the token account the last token transfer paid into. When that is nobody's
+    or the solver's own, the payout is native SOL: a system transfer carrying the order id in
+    a memo, straight from the solver's balance or out of wrapped SOL it has just unwrapped, so
+    reading only tokens drops it without noticing. Any lamport gain counts there, however
+    small: nothing but the recipient gains, and payouts of a few hundred lamports are real ones.
+
+    Read out of a parsed transaction, for `05` and `09`; `06` applies the same rule to
+    protobuf, where a transfer is raw bytes.
+    """
+    account = delivered(instructions, meta)
+
+    def held(side):
+        totals = {}
+        for balance in meta.get(side) or []:
+            key = (balance.get("owner"), balance["mint"])
+            totals[key] = totals.get(key, 0) + float(balance["uiTokenAmount"]["uiAmountString"] or 0)
+            if balance["accountIndex"] < len(keys) and keys[balance["accountIndex"]] == account:
+                paid.add(key)
+        return totals
+
+    paid = set()
+    before, after = held("preTokenBalances"), held("postTokenBalances")
+    for owner, mint in paid:
+        amount = after.get((owner, mint), 0) - before.get((owner, mint), 0)
+        if owner and owner != solver and amount > 0:
+            return owner, amount, mint
+    # Read the same way as the token balances above: a payload the node serves oddly
+    # yields no recipient, and the listener carries on. Subscripting here instead would
+    # end the run on one transaction, and the sell leg would be gone until it was noticed.
+    lamports = [
+        ((post - pre) / 1e9, keys[i])
+        for i, (pre, post) in enumerate(
+            zip(meta.get("preBalances") or [], meta.get("postBalances") or [], strict=False)
+        )
+        if i < len(keys) and keys[i] != solver and post > pre
+    ]
+    if not lamports:
+        return "", 0.0, ""
+    amount, owner = max(lamports)
+    return owner, amount, "SOL"
 
 
 def block_subscription(account, request=1):

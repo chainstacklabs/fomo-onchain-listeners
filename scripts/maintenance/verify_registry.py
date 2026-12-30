@@ -240,10 +240,13 @@ for network, chain in CHAINS.items():
     earlier = here.provider.make_request("eth_getBlockByNumber", [hex(int(latest["number"], 16) - 1000), False])
     measured = (int(latest["timestamp"], 16) - int(earlier["result"]["timestamp"], 16)) / 1000
     # A factor of 1.5 either way: BNB Smart Chain ran a quarter slow for an hour on 2026-12-03,
-    # which is weather, while a changed block time moves it by far more.
+    # which is weather, while a changed block time moves it by far more. A chain that makes
+    # blocks on demand has only a shortest gap to hold it to: Elysium averaged 0.16 to 0.34 s
+    # over different windows on 2026-12-30.
+    slowest = float("inf") if chain.on_demand else chain.block_seconds * 1.5
     check(
-        f"{network}: blocks are {chain.block_seconds} s apart",
-        chain.block_seconds / 1.5 <= measured <= chain.block_seconds * 1.5,
+        f"{network}: blocks are {chain.block_seconds} s apart{' at the closest' if chain.on_demand else ''}",
+        chain.block_seconds / 1.5 <= measured <= slowest,
         f"chain says {measured:.3f} s",
     )
     for name, address in shared_contracts.items():
@@ -373,20 +376,23 @@ else:
     # The fee lives in the order itself, which only the explorer serves. A resting order's
     # fill carries the hash of the order that crossed it, somebody else's, so only a fill
     # the account crossed with leads back to its own order. FOMO sets the fee per account:
-    # most pay the standard rate and its largest traders less, so the test is the cap.
-    fees = set()
-    for account in approving[:3]:
+    # most pay the standard rate and its largest traders less, so the test is the cap. A FOMO
+    # account can trade through other apps too, whose orders pay their own builders, so a few
+    # orders of each account are read until one names FOMO's, and most accounts must have one.
+    fees = []
+    for account in approving:
         fills = hl(PUBLIC_INFO, {"type": "userFills", "user": account})
-        own = (f for f in fills if "builderFee" in f and f["crossed"] and f["hash"] != NO_TRANSACTION)
-        fill = next(own, None)
-        if fill:
-            order = hl(EXPLORER, {"type": "txDetails", "hash": fill["hash"]})
+        own = [f["hash"] for f in fills if "builderFee" in f and f["crossed"] and f["hash"] != NO_TRANSACTION]
+        for order_hash in list(dict.fromkeys(own))[:3]:
+            order = hl(EXPLORER, {"type": "txDetails", "hash": order_hash})
             named = order.get("tx", {}).get("action", {}).get("builder") or {}
-            fees.add((named.get("b", "").lower(), named.get("f")))
+            if named.get("b", "").lower() == FOMO_BUILDER:
+                fees.append(named["f"])
+                break
     check(
-        f"recent FOMO orders name the builder at a fee inside the cap of {APPROVAL_CAP}",
-        bool(fees) and all(b == FOMO_BUILDER and 0 <= f <= APPROVAL_CAP for b, f in fees),
-        f"{fees or 'no recent order to read'}",
+        f"recent orders of most of them name the builder at a fee inside the cap of {APPROVAL_CAP}",
+        len(fees) > len(approving) / 2 and all(0 <= fee <= APPROVAL_CAP for fee in fees),
+        f"{len(fees)} of {len(approving)} accounts, fees {fees}",
     )
     paid = float(hl(PUBLIC_INFO, {"type": "referral", "user": FOMO_BUILDER}).get("builderRewards") or 0)
     check("the builder has been paid fees", paid > 0, f"builderRewards {paid}")

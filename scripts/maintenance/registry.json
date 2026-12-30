@@ -823,12 +823,12 @@
     },
     "wsolMint": "So11111111111111111111111111111111111111112",
     "settlement": {
-      "solver": "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
+      "solver": "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
       "standbySolvers": [
-        "4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3",
+        "F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe",
         "DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p"
       ],
-      "standbyNote": "Relay lists these two beside `solver` as its Solana solvers (api.relay.link/chains, read 2026-12-15) and announced on 2026-11-19 that it would move a share of new Solana requests to the first. Neither had paid anything out by 2026-12-15: the first holds one empty USDC account, opened 2026-12-08, and the second has no transactions. 05 and 06 read them anyway.",
+      "standbyNote": "Relay lists these two beside `solver` as its Solana solvers (api.relay.link/chains, read 2026-12-30). The first made every payout until 2026-12-17 and has made a few a day since: at noon UTC on 2026-12-17 it paid 45 a minute and `solver` none, at noon on 2026-12-19 it paid under 1 and `solver` 31. The second has no transactions. 05 and 06 read all three.",
       "what": "Delivers the proceeds of a sell made on an EVM chain as USDC on Solana: a plain spl-token transfer into the seller's token account carrying the 32-byte Relay order id in an spl-memo.",
       "memoPrograms": [
         "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
@@ -836,9 +836,10 @@
       ],
       "coSignerAbsent": "FOMO's co-signer signs nothing here and appears nowhere in the transaction, so blockSubscribe or gRPC filtered on the co-signer never delivers a settlement. The sell is visible on Robinhood Chain only.",
       "findingItAgain": "getSignaturesForAddress on the seller's wallet does not return these - an spl-token transfer names the token account, not its owner. Query the USDC token account from getTokenAccountsByOwner.",
-      "observed": "Over Robinhood blocks 57767865-57782865 (25 minutes), 166 deposits were settled by this address. Across 400 signatures on 15 sellers' USDC token accounts, all 120 memo-carrying deliveries came from it and no second solver appeared.",
+      "observed": "Over Robinhood blocks 57767865-57782865 (25 minutes) on 2026-09-08, 166 deposits were settled by F7p3dFrj…, the solver of the time. Across 400 signatures on 15 sellers' USDC token accounts, all 120 memo-carrying deliveries came from it and no second solver appeared.",
       "note": "Relay's solver addresses rotate the way the EVM chains' bundlers do. Re-check before relying on the address; the memo and the token-account rule hold regardless of who signs.",
-      "verifiedAt": "2026-09-08"
+      "swapPayouts": "A payout can buy the token owed and deliver it in one transaction: 67 of 746 payouts by `solver` on 2026-12-30. The pools gain tokens too, so the recipient is the owner of the account the last token transfer paid, not whoever gained most.",
+      "verifiedAt": "2026-12-30"
     },
     "verifiedAt": "2026-09-06",
     "intent": {

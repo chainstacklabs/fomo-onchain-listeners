@@ -133,7 +133,7 @@ EVM scripts can reach it.
 route's, whose transfers no filter on FOMO can see. Their rows cannot be attributed to FOMO on their
 own — `00` names a payout only when its id matches a sell it already saw. They reach those solvers
 over the same two pipes `03` and `04` reach the co-signer over; what differs is the wire, and `06`'s
-docstring names the three facts a Geyser update states differently.
+docstring names the four facts a Geyser update states differently.
 
 `07` and `08` read Hyperliquid, which streams only from its own public WebSocket, so the one
 endpoint they take from `.env` is an info node for the lookups, and the stream they subscribe to is

@@ -94,6 +94,7 @@ from shared.solana import (
     RELAY_DEPOSIT,
     RELAY_SOLVERS,
     TX_VERSION,
+    credited,
     mint_name,
     payment_id,
     payout_id,
@@ -391,18 +392,12 @@ def show_evm(tx_hash):
 
 def show_settlement(signature, tx):
     print(f"\n  paid out on Solana   {signature}")
-    solver = tx["transaction"]["message"]["accountKeys"][0]["pubkey"]
-
-    def held(side):
-        return {(b.get("owner"), b["mint"]): float(b["uiTokenAmount"]["uiAmountString"]) for b in tx["meta"][side]}
-
-    before, after = held("preTokenBalances"), held("postTokenBalances")
-    gained = ((after[k] - before.get(k, 0), k) for k in after)
-    credited = sorted(((d, k) for d, k in gained if d > 0), reverse=True)
-    if credited:
-        amount, (owner, mint) = credited[0]
-        print(f"    delivered      {amount:.6f} {mint_name(mint)}")
-        print(f"    to             {owner}")
+    message = tx["transaction"]["message"]
+    keys = [k["pubkey"] for k in message["accountKeys"]]
+    solver = keys[0]
+    recipient, amount, mint = credited(message["instructions"], tx["meta"], keys, solver)
+    print(f"    delivered      {f'{amount:.6f} {mint_name(mint)}' if recipient else '?'}")
+    print(f"    to             {recipient or '?'}")
     print(f"    solver         {solver}")
     print(f"    slot           {tx['slot']}")
 

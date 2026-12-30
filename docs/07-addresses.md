@@ -107,9 +107,9 @@ chain carries a decimals mismatch across the pair. Read `decimals()` per address
 | Address | What |
 |---|---|
 | `AgmLJBMDCqWynYnQiPCuj9ewsNNsBJXyzoUhD9LJzN51` | FOMO's co-signer — signs and pays for every transaction FOMO sends. The marker on this chain |
-| `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe` | Relay's payout solver — pays a sell's proceeds out as USDC, from whichever EVM chain the sell ran on. Not FOMO's, and shared with every other application Relay settles here |
-| `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` | a second solver Relay lists here, added in November 2026. No payout from it by 2026-12-15 |
-| `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` | a third, listed the same way. No transaction at all by 2026-12-15 |
+| `4KdsvcEJ2JakGhbZtMFyFZdWbt9unisT5LeCm8FmSJY3` | Relay's payout solver — pays a sell's proceeds out as USDC, from whichever EVM chain the sell ran on. Not FOMO's, and shared with every other application Relay settles here |
+| `F7p3dFrjRTbtRp8FRF6qHLomXbKRBzpvBLjtQcfcgmNe` | Relay's payout solver until 2026-12-17. A few payouts a day since |
+| `DNLbQ4t95LLPevvLdcFzN8RHNN83ntQJLt26E8VTnE7p` | a third solver Relay lists here. No transaction at all by 2026-12-30 |
 | `oMcssxWxgooErb8bsRA4QN34VHhvfeEbdDjrwF6WH45` | the intent route's solver — receives a buy's USDC and pays a sell's USDC out, the intent id in a memo beside each |
 | `Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH` | the memo program the intent route writes its ids through — not one of the SPL memo programs |
 | `R4rNJHaffSUotNmqSKNEfDcJE8A7zJUkaoM5Jkd7cYX` | paid exactly 0.20 USDC beside a withdrawal that creates the recipient's USDC account. Also paid by transfers FOMO does not co-sign |
