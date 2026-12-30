@@ -58,7 +58,8 @@ fleet. What separates them is who pays: FOMO's bundler absorbs the gas and a FOM
 paymaster, while the other applications sponsor theirs through one, named in topic 3 of
 `UserOperationEvent`. A deposit is FOMO's when its depositor carries the delegation **and** the
 depositor's own operation names no paymaster. A deposit from a sponsored operation is another
-application's, counted and left out of the feed.
+application's, counted and left out of the feed. Robinhood Chain and X Layer are shared too, by
+wallets that name no paymaster; what keeps those out is the route, as set out below.
 
 A fill has no operation, so no paymaster to read: a buy is FOMO's by the recipient's delegation.
 One buy per wallet per chain escapes that: the delegation is set by the wallet's first operation
@@ -492,13 +493,13 @@ confirmed on 2026-09-08: over Robinhood blocks 57767865–57782865 one solver se
 deposits in that window, and all 120 memo-carrying deliveries into a sample of 15 sellers' token
 accounts came from the same address, the solver of the time.
 
-On 2026-12-30 every listener was held against an independent read of the same
-blocks, slots or ledgers. The payout recipients were settled the same day on 746
-payouts by Relay's current solver: on the 61 token payouts whose transaction also names the
-recipient's wallet, by creating its token account, the last transfer led to that wallet every time. The
-third kind of tenant was read off BNB Smart Chain's operations contract that day: 95 of the 97
-operations through a route came from wallets the listeners had recorded before, and none of the 41
-swaps outside both did.
+On 2026-12-30 every listener was held against an independent read of the same blocks, slots or
+ledgers, made with RPC and API calls outside these scripts. The payout recipients were settled the
+same day on 746 payouts by Relay's current solver: on the 61 token payouts whose transaction also
+names the recipient's wallet, by creating its token account, the last transfer led to that wallet
+every time. The third kind of tenant was read off BNB Smart Chain's operations contract that day: 95
+of the 97 operations through a route came from wallets the listeners had recorded before, and none of
+the 41 swaps outside both did.
 
 The Solana instruction layouts — the deposit's discriminator, amount and order-id offsets, and the
 two memos beside a payout — were re-read from mainnet transactions on 2026-09-09.
@@ -519,8 +520,10 @@ against `eth_getLogs` over the same blocks.
 Ink and X Layer were added on 2026-12-30, off FOMO's help page, which lists both. Both EVM
 transports were run on each and checked against `eth_getLogs` over the same blocks. In a 150-second
 recording of the two chains and Solana that day, over gRPC, 5 crossing buys joined their payment on
-Solana and 7 sells their payout. The two gRPC listeners were checked the same day against the
-signatures Solana lists for the co-signer and the solvers.
+Solana and 7 sells their payout. The two gRPC listeners were checked the same day against
+`getSignaturesForAddress` on the co-signer and on the solvers, over the slots each had recorded, with
+`getTransaction` telling a payout from a solver's other transactions: 104 trades and 45 payouts, none
+missed and none extra.
 
 The intent route and Elysium were added on 2026-11-09, Elysium's launch day. A ten-minute recording
 of Robinhood Chain, BNB Smart Chain, Elysium and Solana that day held 710 FOMO payments on Solana
