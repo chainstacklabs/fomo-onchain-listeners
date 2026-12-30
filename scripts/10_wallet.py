@@ -1,7 +1,7 @@
 """One wallet's past on an EVM chain: is it FOMO's, and what has it done?
 
 The listeners only show what is happening now. This looks backwards at a single address
-and answers three questions about it: what kind of account it is, which FOMO operations it
+and answers three questions about it: what kind of account it is, which operations it
 has run, and which tokens have moved in and out. Reach for it when a listener shows a
 wallet worth a closer look, or to check that an address is FOMO's at all before building
 anything around it.
@@ -11,7 +11,9 @@ code is the marker: bundler addresses rotate, and `getNonce()` on the account al
 zero because FOMO derives a fresh nonce namespace per operation. On BNB Smart Chain, Base,
 Ethereum, Monad and Ink other applications delegate to the same implementation, and they sponsor
 their operations through a paymaster, so an operation naming one is counted apart as not
-FOMO's. Every FOMO operation arrives as `executeBatch`, the wrapper the wallet runs, so that
+FOMO's. A few applications share the delegation and name no paymaster either, on X Layer above
+all, so what is listed is FOMO's only when it also trades through Relay or the intent route.
+Every FOMO operation arrives as `executeBatch`, the wrapper the wallet runs, so that
 is what the operation column names; pass a transaction to 11_split_bundle.py to see the calls inside
 one, and which logs in a shared bundle belong to this wallet.
 
@@ -106,10 +108,12 @@ def erc20(address, field, kind):
         return "?" if kind == "string" else None
 
 
-print(f"\n-- FOMO operations, blocks {lo}-{head} --")
+print(f"\n-- operations naming no paymaster, blocks {lo}-{head} --")
 ops = logs({"address": ENTRYPOINT, "topics": [USEROP, None, "0x" + "0" * 24 + who[2:].lower()]})
 # Topic 3 is the paymaster. FOMO's bundler pays the gas, so a FOMO operation names none; one
 # that does is another application sharing the delegation, and is counted rather than listed.
+# The reverse does not hold: a few applications name no paymaster either, so the heading states
+# the test and not the owner.
 sponsored = [log for log in ops if int(log["topics"][3].hex(), 16)]
 ops = [log for log in ops if not int(log["topics"][3].hex(), 16)]
 if not ops:
