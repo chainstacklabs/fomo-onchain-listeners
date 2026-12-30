@@ -7,7 +7,7 @@ the live chains whose endpoints are set: Robinhood Chain in depth, every other E
 contracts and cash below, and Solana. A chain without its endpoint is skipped and named. Relay's
 own chain has a separate RPC and is not covered.
 
-To look one up by eye: [robinscan.io](https://robinscan.io) for Robinhood Chain,
+To look one up by eye: [robin.etherscan.io](https://robin.etherscan.io) for Robinhood Chain,
 [bscscan.com](https://bscscan.com), [basescan.org](https://basescan.org),
 [etherscan.io](https://etherscan.io), and [solscan.io](https://solscan.io) for Solana.
 

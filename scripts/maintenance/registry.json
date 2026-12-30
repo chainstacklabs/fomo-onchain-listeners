@@ -3,7 +3,7 @@
     "name": "Robinhood Chain",
     "chainId": 4663,
     "blockTimeSeconds": 0.101,
-    "explorer": "https://robinscan.io",
+    "explorer": "https://robin.etherscan.io",
     "verifiedAt": "2026-08-27"
   },
   "accountLayer": {
