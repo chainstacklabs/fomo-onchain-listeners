@@ -226,9 +226,9 @@ were read the same day; [`05-crossing.md`](05-crossing.md) lists what. Arc was p
 2026-12-15: every contract present but the intent route's, 131 of 300 recorded FOMO wallets
 carrying the delegation there, and all 7 operations from delegated wallets over two hours submitted
 by the `0x4337…` fleet with no paymaster. Ink and X Layer were probed on 2026-12-30: every contract
-present, but for the intent route's on X Layer, and the delegation on 18 of 300 recorded FOMO
-wallets on Ink and 2 of 200 on X Layer. Over one hour, 65 of Ink's 67 operations from delegated
-wallets and 144 of X Layer's 160 were submitted by the `0x4337…` fleet with no paymaster. The same
+present, but for the intent route's on X Layer, and the delegation on 31 of 300 recorded FOMO
+wallets on Ink and 6 of 300 on X Layer. Over one hour, 51 of Ink's 57 operations from delegated
+wallets and 154 of X Layer's 178 were submitted by the `0x4337…` fleet with no paymaster. The same
 day a sample of 60 recorded FOMO wallets was read on every EVM chain Relay lists: apart from the
 chains named here, none carried the delegation.
 

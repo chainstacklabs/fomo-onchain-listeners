@@ -28,6 +28,7 @@ from shared.evm import (
     V4_FIELDS,
     V4_SWAP,
     VENUES,
+    nft_transfer,
     topic,
 )
 from web3 import Web3
@@ -95,6 +96,7 @@ for sender, span in spans:
             # Unscaled and marked when decimals could not be read, rather than
             # divided by one and printed as though it were a token amount.
             shown = f"{raw / 10**decimals:>24.9f}" if decimals is not None else f"{'? ' + str(raw):>24}"
+            shown = f"{'1 NFT':>24}" if nft_transfer(log) else shown
             print(
                 f"      moved {shown} {info.get('symbol', '?'):<10} "
                 f"0x{log['topics'][1].hex()[-40:][:8]}… -> 0x{log['topics'][2].hex()[-40:][:8]}…"

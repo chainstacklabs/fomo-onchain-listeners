@@ -195,6 +195,10 @@ none. A buy fill is an ERC-20 `Transfer`, so a plain native send out of Relay's 
 on Arc as on the chains that log no native transfers at all: it is cash arriving, not a token
 bought.
 
+It matches NFT transfers too. ERC-721 shares the event signature, indexes the token id as a fourth
+topic and leaves the data empty, and a hybrid token burns NFTs in the same call that sells its
+balance. Read a `Transfer` as an amount only when it has exactly three topics.
+
 Check that a log has topics before reading `topics[0]`. An anonymous event carries none, and the 0x
 Settler in FOMO's route emits them — rarely inside a bundle, steadily on its own address — so a
 decoder that indexes the first topic unconditionally dies on a real transaction rather than a

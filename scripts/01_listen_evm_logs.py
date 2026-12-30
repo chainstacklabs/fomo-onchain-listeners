@@ -89,6 +89,7 @@ from shared.evm import (
     intent_sent,
     moved_from,
     native_deposit,
+    nft_transfer,
     order_from_calldata,
     quantity,
     read_token,
@@ -601,6 +602,8 @@ async def listen(deadline, watched, emit, counts, chain="rh", claimed=None):
                         # The native asset's own log of a transfer the fill and sold filters
                         # match by topic alone: not a token, and on Arc cash, often a repeat.
                         counts["native transfers the chain logs, not read"] += 1
+                    elif kind in ("sold", "fill") and nft_transfer(log):
+                        counts["NFT transfers, not read"] += 1
                     elif kind == "sold":
                         if log["address"].lower() not in here.cash:
                             sold_in_tx[tx].append(

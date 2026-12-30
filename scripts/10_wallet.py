@@ -38,7 +38,7 @@ import sys
 from eth_abi import decode as abi_decode
 from shared import cli, env
 from shared.cli import wallet_shaped
-from shared.evm import CHAINS, DELEGATION, ENTRYPOINT, FOMO_CODE, TRANSFER, USEROP
+from shared.evm import CHAINS, DELEGATION, ENTRYPOINT, FOMO_CODE, TRANSFER, USEROP, nft_transfer
 from web3 import Web3
 
 here = CHAINS[cli.evm_chain()]
@@ -149,12 +149,18 @@ moves = 0
 for label, topics in (("IN ", [TRANSFER, None, padded]), ("OUT", [TRANSFER, padded])):
     for log in logs({"topics": topics}):
         moves += 1
+        other = "0x" + log["topics"][1 if label == "IN " else 2].hex()[-40:]
+        if nft_transfer(log):
+            print(
+                f"  {label} {'1 NFT':>22} {erc20(log['address'], 'symbol', 'string'):<10} "
+                f"{'from' if label == 'IN ' else 'to'} {other[:12]}…  blk {log['blockNumber']}"
+            )
+            continue
         decimals = erc20(log["address"], "decimals", "uint8")
         raw = int(log["data"].hex().replace("0x", "") or "0", 16)
         # Unscaled and marked when decimals could not be read, rather than divided by
         # a guessed 18, which prints a wrong number that looks right.
         shown = f"{raw / 10**decimals:>22.6f}" if decimals is not None else f"{'? ' + str(raw):>22}"
-        other = "0x" + log["topics"][1 if label == "IN " else 2].hex()[-40:]
         print(
             f"  {label} {shown} {erc20(log['address'], 'symbol', 'string'):<10} "
             f"{'from' if label == 'IN ' else 'to'} {other[:12]}…  blk {log['blockNumber']}"

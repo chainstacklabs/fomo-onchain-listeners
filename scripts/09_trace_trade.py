@@ -80,6 +80,7 @@ from shared.evm import (
     intent_ids,
     intent_sent,
     moved_from,
+    nft_transfer,
     span,
     topic,
     word,
@@ -369,6 +370,7 @@ def show_evm(tx_hash):
     print(f"\n  filled on {here.name}   {tx_hash}")
     receipt = w3.eth.get_transaction_receipt(tx_hash)
     sent = [log for log in receipt["logs"] if topic(log) == TRANSFER and topic(log, 1) in EXECUTOR_TOPICS]
+    sent = [log for log in sent if not nft_transfer(log)]
     # A chain that logs native transfers repeats a USDC transfer on Arc as the native asset;
     # that copy is skipped. A plain native send has no token log beside it, and is shown.
     by_token = {topic(log, 2) for log in sent if log["address"].lower() != NATIVE_LOG}

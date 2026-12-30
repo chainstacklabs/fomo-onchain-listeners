@@ -235,6 +235,16 @@ def topic(log, index=0):
     return "0x" + raw.removeprefix("0x").rjust(64, "0")
 
 
+def nft_transfer(log):
+    """Whether a `Transfer` moved an NFT rather than an amount of a token.
+
+    ERC-721 shares ERC-20's event signature, so topic 0 cannot tell them apart; it indexes the
+    token id as a fourth topic and leaves the data empty. A hybrid token burns NFTs in the same
+    call that moves its balance, and read as a token the burn is an amount of nothing.
+    """
+    return topic(log) == TRANSFER and len(log["topics"]) == 4
+
+
 def sponsored(operation):
     """Did a paymaster pay for this `UserOperationEvent`? Topic 3 is the paymaster.
 
@@ -414,7 +424,7 @@ def moved_from(logs, user, start, end, cash):
     into Relay is.
     """
     for log in logs:
-        if topic(log) != TRANSFER or len(log["topics"]) < 3 or log["address"].lower() in (*cash, NATIVE_LOG):
+        if topic(log) != TRANSFER or len(log["topics"]) != 3 or log["address"].lower() in (*cash, NATIVE_LOG):
             continue
         if start < int(log["logIndex"], 16) < end and address_in_topic(log, 1).lower() == user.lower():
             return log["address"], int(log["data"][2:] or "0", 16)
@@ -427,7 +437,7 @@ def delivered_to(logs, buyer):
         (log["address"], int(log["data"][2:] or "0", 16))
         for log in logs
         if topic(log) == TRANSFER
-        and len(log["topics"]) > 2
+        and len(log["topics"]) == 3
         and log["address"].lower() != NATIVE_LOG
         and address_in_topic(log, 2).lower() == buyer.lower()
     ]
