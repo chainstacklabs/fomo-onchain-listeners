@@ -17,7 +17,8 @@
 > **Experimental.** A reference implementation, not for production use.
 
 FOMO is a cross-chain social trading app. It trades on Solana, on the EVM chains Robinhood Chain,
-BNB Smart Chain, Base, Ethereum, Monad, Elysium and Arc, and in perpetual futures on Hyperliquid. This
+BNB Smart Chain, Base, Ethereum, Monad, Elysium, Arc, Ink and X Layer, and in perpetual futures on
+Hyperliquid. This
 repository maps how it works onchain and ships listeners that print FOMO's trades as they happen,
 counting whatever they could not read rather than dropping it. The reference is in
 [`docs/`](docs/README.md).
@@ -61,8 +62,8 @@ intent. What that means for a listener:
 - **A buy's payment never names the token.** The token first appears when the solver delivers it.
 - **A sell's payout is a plain USDC transfer** from a solver, with nothing saying FOMO. It counts
   as FOMO's only when its id matches a sell already seen.
-- **Other apps share FOMO's delegation** on BNB Smart Chain, Base, Ethereum and Monad. FOMO's
-  operations name no paymaster; theirs do. See [`docs/04-listening.md`](docs/04-listening.md).
+- **Other apps share FOMO's delegation** on most of these chains. FOMO's operations name
+  no paymaster; most of theirs do. See [`docs/04-listening.md`](docs/04-listening.md).
 - **On Hyperliquid, approving FOMO's builder marks the account.** No stream names the app behind an
   order, so the perps listener hears every market and looks each new account up once. See
   [`docs/08-perps.md`](docs/08-perps.md).
@@ -84,7 +85,7 @@ prints one feed. Every transport also runs on its own.
 | [`07_listen_hyperliquid_trades.py`](scripts/07_listen_hyperliquid_trades.py) | Hyperliquid | `PERP` a perps fill by a FOMO account, maker or taker | `trades` on every market, lookups on your node |
 | [`08_listen_hyperliquid_margin.py`](scripts/08_listen_hyperliquid_margin.py) | Hyperliquid | `IN`/`OUT` margin moved through Relay | ledger subscriptions on four Relay accounts |
 
-EVM listeners take the chain first: `rh`, `bsc`, `base`, `eth`, `monad`, `elysium` or `arc`.
+EVM listeners take the chain first: `rh`, `bsc`, `base`, `eth`, `monad`, `elysium`, `arc`, `ink` or `xlayer`.
 
 ```bash
 uv run scripts/01_listen_evm_logs.py bsc 60
@@ -109,7 +110,7 @@ dropped. Every kind is defined once in [`scripts/shared/feed.py`](scripts/shared
 uv run scripts/00_listen_fomo.py 60 sol-grpc payouts-grpc          # Geyser where it helps
 uv run scripts/00_listen_fomo.py 60 bsc-blocks base-blocks         # a block's events together
 uv run scripts/00_listen_fomo.py 60 perps-off margin-off           # no Hyperliquid
-uv run scripts/00_listen_fomo.py 60 rh-off bsc-off base-off eth-off monad-off elysium-off arc-off perps-off margin-off  # Solana alone
+uv run scripts/00_listen_fomo.py 60 rh-off bsc-off base-off eth-off monad-off elysium-off arc-off ink-off xlayer-off perps-off margin-off  # Solana alone
 ```
 
 Which pipe is better depends on your endpoint. `compare_listeners.py` runs them side by side and
@@ -137,7 +138,7 @@ uv run scripts/maintenance/compare_listeners.py 120 bsc-logs bsc-blocks
 
 [Chainstack](https://chainstack.com/?utm_source=github&utm_medium=referral&utm_campaign=fomo-onchain-listeners)
 serves every chain here: [Robinhood Chain](https://docs.chainstack.com/reference/robinhood-getting-started?utm_source=github&utm_medium=referral&utm_campaign=fomo-onchain-listeners),
-BNB Smart Chain, Base, Ethereum, Monad, Elysium, Arc and Solana, which also offers the
+BNB Smart Chain, Base, Ethereum, Monad, Elysium, Arc, Ink, X Layer and Solana, which also offers the
 [Yellowstone gRPC Geyser plugin](https://docs.chainstack.com/docs/yellowstone-grpc-geyser-plugin?utm_source=github&utm_medium=referral&utm_campaign=fomo-onchain-listeners).
 
 A [Hyperliquid](https://docs.chainstack.com/docs/hyperliquid-node-configuration?utm_source=github&utm_medium=referral&utm_campaign=fomo-onchain-listeners)

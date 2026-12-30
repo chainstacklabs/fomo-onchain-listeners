@@ -92,7 +92,7 @@ with the same four arguments.
 - `Trade.app` is the application behind the wallet, read from its EIP-7702 implementation. FOMO is
   one of several tenants of Relay, so that value is the filter as well as the label: a listener
   emits the wallets carrying FOMO's delegation and nobody else's. On BNB Smart Chain, Base,
-  Ethereum and Monad other applications share the delegation, and a deposit from an operation a
+  Ethereum, Monad and Ink other applications share the delegation, and a deposit from an operation a
   paymaster paid for is theirs: it is counted, never emitted.
 - `kind` is `BUY`, `SELL`, `PAY`, `SWAP`, `FILL`, `PERP`, `IN`, `OUT`, or `OTHER`. `OTHER` means
   this transport received the trade but cannot classify it, which is not the same as disagreeing

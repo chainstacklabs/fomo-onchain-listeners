@@ -53,7 +53,8 @@ INFO = env.optional("HYPERLIQUID_MAINNET_INFO")
 RECHECK = 3600  # seconds a "not FOMO" answer stands before the account is asked again
 # Seconds between the looks at a deposit whose account has not approved the builder. The first
 # deposit opens the account and the app approves the builder on it next: 2 to 17 s later on 46
-# accounts out of 46 on 2026-12-30. A run that ends first asks one last time as it ends.
+# accounts out of 46 on 2026-12-30. A run that ends first asks one last time as it ends, and an
+# account still without the approval is then counted as undecided rather than as somebody else's.
 SECOND_LOOKS = (10, 20)
 CONFIRM = 30  # seconds every subscription has to be confirmed in
 FAILURES = 5  # failed lookups in a row that mean the node is gone, not one odd account
@@ -134,15 +135,20 @@ async def listen(deadline, watched, emit, counts):
             asking.pop(account, None)
 
     async def handle(session, kind, account, entry):
+        cut_short = kind == "IN" and time.time() + sum(SECOND_LOOKS) > deadline
         fomo = await is_fomo(session, account)
         for wait in SECOND_LOOKS if kind == "IN" else ():
-            if fomo is not False:
+            if fomo:
                 break
             await asyncio.sleep(max(0, min(wait, deadline - time.time())))
-            cache.pop(account, None)
+            # Forget a "no" so the node is asked again, never a "yes" another transfer just got.
+            if account in cache and not approves(cache[account][0]):
+                del cache[account]
             fomo = await is_fomo(session, account)
         if fomo is None:
             counts["transfers whose account could not be looked up"] += 1
+        elif not fomo and cut_short:
+            counts["deposits too close to the end of the run to tell whose"] += 1
         elif not fomo:
             counts[f"{'deposits' if kind == 'IN' else 'withdrawals'} for other applications"] += 1
         else:
@@ -207,13 +213,14 @@ async def listen(deadline, watched, emit, counts):
                     task.add_done_callback(tasks.discard)
                     task.add_done_callback(finished)
             if tasks:
-                _, late = await asyncio.wait(tasks, timeout=30)
-                if late:
-                    counts["transfers still being looked up 30 s after the run ended, not printed"] += len(late)
+                await asyncio.wait(tasks, timeout=30)
             if broken:
                 raise RuntimeError(broken[0])
         finally:
+            # Whatever is left, after those 30 s or because the socket died: received, so counted.
             owned = list(tasks)
+            if owned:
+                counts["transfers still being looked up when the run stopped, not printed"] += len(owned)
             for pending in owned:
                 pending.cancel()
             await asyncio.gather(*owned, return_exceptions=True)

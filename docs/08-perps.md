@@ -220,7 +220,7 @@ and fee, the referral code, Relay's accounts, Relay's published list of its Hype
 every market's collateral. That list, and each listed solver's ledger history, was read on
 2026-12-15. When a new account approves the builder was read on 2026-12-30: the solver's ledger marks a
 deposit that opened an account with a 1 USDC fee, and the approval's time is in the account's own
-transactions on the explorer.
+transactions, which `userDetails` returns on the same Hyperliquid API that serves `txDetails`.
 
 From Hyperliquid's documentation, read on 2026-12-09: the meaning of the builder and sub-builder
 fields and their units, and the per-IP limits on connections, subscriptions, users and request

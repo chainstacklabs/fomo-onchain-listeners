@@ -15,7 +15,7 @@ started in the same second would share a name, so the second one's file ends in 
 | `t` | float | seconds since this listener started, to a millisecond. Restarts at zero every run |
 | `at` | string | wall clock, ISO 8601 with a UTC offset. Use this to join anything outside the file |
 | `run` | string | the run that produced the row, matching the filename. Survives a concatenation |
-| `chain` | string | `SOL` for Solana; `RH`, `BSC`, `BASE`, `ETH`, `MON`, `ELY` or `ARC` for an EVM chain; `HL` for Hyperliquid |
+| `chain` | string | `SOL` for Solana; `RH`, `BSC`, `BASE`, `ETH`, `MON`, `ELY`, `ARC`, `INK` or `XLAY` for an EVM chain; `HL` for Hyperliquid |
 | `kind` | string | `BUY` `SELL` `PAY` `SWAP` `FILL` `PERP` `IN` `OUT` `OTHER`, defined in `shared/feed.py` |
 | `gave` | string | what left the wallet, as `<amount> <symbol>`, or one of the sentences below |
 | `got` | string | what arrived, same shape |

@@ -9,7 +9,7 @@ anything around it.
 A FOMO wallet is an ordinary address carrying one specific EIP-7702 delegation, and that
 code is the marker: bundler addresses rotate, and `getNonce()` on the account always reads
 zero because FOMO derives a fresh nonce namespace per operation. On BNB Smart Chain, Base,
-Ethereum and Monad other applications delegate to the same implementation, and they sponsor
+Ethereum, Monad and Ink other applications delegate to the same implementation, and they sponsor
 their operations through a paymaster, so an operation naming one is counted apart as not
 FOMO's. Every FOMO operation arrives as `executeBatch`, the wrapper the wallet runs, so that
 is what the operation column names; pass a transaction to 11_split_bundle.py to see the calls inside

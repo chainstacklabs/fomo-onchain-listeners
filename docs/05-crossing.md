@@ -13,7 +13,7 @@ each route puts onchain, and so what a listener has to subscribe to.
 | A sell leaves the EVM chain as | a deposit into Relay's depository, carrying the order id | the native asset sent into the intent contract, which emits the intent id |
 | A sell is paid out on Solana by | Relay's solver, the order id in a memo | the intent solver, the intent id in a memo |
 | The id | 32 bytes, `0x…` | 19 ASCII characters: 7 hex, 7 hex and 3 hex, joined by hyphens |
-| Deployed on | every EVM chain FOMO trades on | BNB Smart Chain, Robinhood Chain, Base and Elysium |
+| Deployed on | every EVM chain FOMO trades on | BNB Smart Chain, Robinhood Chain, Base, Elysium and Ink |
 
 Both routes carry FOMO's trades at the same time. A listener that reads only one of them misses the
 other's buys and sells on the EVM chains, and reads its payments on Solana as plain transfers out.
@@ -221,7 +221,8 @@ call traces and the Solana transactions. Over windows of 20 to 40 minutes the co
 transactions on Elysium, Robinhood Chain and BNB Smart Chain were either an id event with a fill, an
 id event with a send, or one of the two non-trade events; every send went to `solana:solana` in the
 native asset, and every sender sampled carried FOMO's delegation. Every fill in those windows was
-sent by one of the two relayers, 126 and 119 of 250 on Elysium, in one of the two call shapes. That
+sent by one of two relayers, 126 and 119 of 250 on Elysium, in one of the two call shapes; on
+2026-12-30 eight relayers sent the 58 fills of one hour on Ink, in the same two call shapes. That
 word 2 of either call is the buyer was read off calls on all three chains, and the code at each
 address and the creation transactions were read the same day. Every intent id seen had the 7-7-3
 shape. [`09_trace_trade.py`](../scripts/09_trace_trade.py) traced an intent buy from its id and an

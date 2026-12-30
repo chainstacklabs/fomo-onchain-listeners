@@ -396,7 +396,8 @@ def show_settlement(signature, tx):
     keys = [k["pubkey"] for k in message["accountKeys"]]
     solver = keys[0]
     recipient, amount, mint = credited(message["instructions"], tx["meta"], keys, solver)
-    print(f"    delivered      {f'{amount:.6f} {mint_name(mint)}' if recipient else '?'}")
+    shown = f"{amount:.9f} SOL" if mint == "SOL" else f"{amount:.6f} {mint_name(mint)}"
+    print(f"    delivered      {shown if recipient else '?'}")
     print(f"    to             {recipient or '?'}")
     print(f"    solver         {solver}")
     print(f"    slot           {tx['slot']}")

@@ -20,8 +20,8 @@ liquidity, volume and price change over several windows, holder and transaction 
 the price is read from, social links, an origin block naming the launchpad and its bonding-curve
 progress, and safety flags including mint and freeze authorities.
 
-The catalog spans Solana, Robinhood Chain, Base, Ethereum, BNB Smart Chain, Monad, Elysium and Arc,
-and every one of them carries FOMO trades. The app tells the server which of them its build understands;
+The catalog spans Solana, Robinhood Chain, Base, Ethereum, BNB Smart Chain, Monad, Elysium, Arc,
+Ink and X Layer, and every one of them carries FOMO trades. The app tells the server which of them its build understands;
 the server decides everything else.
 
 ## Discovery is a server decision
@@ -92,6 +92,11 @@ decimals natively and six through the token, so a native deposit and a token dep
 cash differ in scale by twelve orders of magnitude. FOMO's trades there run through Uniswap V4, V3
 and V2 pools.
 
+### Ink and X Layer
+
+The same shape, quoted in USDC at six decimals. Ink's native asset is ETH and X Layer's is OKB.
+FOMO's trades run through Uniswap V4 and V3 pools on Ink, and V4, V3 and V2 pools on X Layer.
+
 ### Solana
 
 **USDC is the quote asset**, at six decimals, and the liquidity is the ordinary Solana ecosystem,
@@ -120,6 +125,10 @@ hours on 2026-12-15, all of them the USDC token; that the native balance is the 
 eighteen decimals, from the native and token balances of Relay's depository and solver the same day;
 its venues, from the swap event shapes inside all 30 FOMO buys and sells over the preceding twelve
 hours.
+
+Ink's and X Layer's quote asset, from the deposits FOMO's operations made into Relay on 2026-12-30, 6
+over an hour on Ink and 78 over half an hour on X Layer, all of them USDC; their venues, from the
+swap event shapes inside the same operations.
 
 Elysium's place in the catalog is read from the chain: FOMO's wallets traded tokens there from its
 mainnet launch on 2026-11-09, which the app can only do for tokens its catalog lists.

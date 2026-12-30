@@ -119,7 +119,8 @@
         "rh": "0x195e54c2b00dcbbadf74e0ff770a0a034ccf8ea2",
         "bsc": "0xef9263f6913ccdff8825f528d4551e122d1f556d",
         "base": "0xde17930b3f250f519ff00b1a9ae8191c970a1f74",
-        "elysium": "0x02d9f13210203b02ba627fbcf6e034a2e0ad025b"
+        "elysium": "0x02d9f13210203b02ba627fbcf6e034a2e0ad025b",
+        "ink": "0x02d9f13210203b02ba627fbcf6e034a2e0ad025b"
       },
       "codeSince": {
         "bsc": "2026-06-04",
@@ -128,17 +129,19 @@
       },
       "absentOn": [
         "eth",
-        "monad"
+        "monad",
+        "arc",
+        "xlayer"
       ],
       "fillCall": "0xeb46f6eb, or 0x4aae2e37 for a fill with no payment beside it - the relayers' calls that fill a buy; in both, ABI word 2 of the arguments is the buyer and word 4 the router."
     },
     "intentRelayer1": {
       "address": "0x9a3811b1afeadf2800b499eb234a7ab8f366dfbf",
-      "what": "EOA, one of the two relayers that send intent-route fills. An EOA on every chain."
+      "what": "EOA, one of the relayers that send intent-route fills. An EOA on every chain. There were two until November 2026; on 2026-12-30 eight sent Ink's 58 fills of one hour. Nothing keys on them."
     },
     "intentRelayer2": {
       "address": "0xe950337f36e45c316c53c69a5f285487b54f0bad",
-      "what": "EOA, the other relayer; the two share the fills about evenly. An EOA on every chain."
+      "what": "EOA, another relayer. An EOA on every chain."
     },
     "intentRouters": {
       "what": "The router the intent route swaps through, named in word 4 of a fill and called by a sell's operation. It differs per chain.",
@@ -968,6 +971,31 @@
         }
       ],
       "verifiedAt": "2026-12-15"
+    },
+    "ink": {
+      "chainId": 57073,
+      "native": "ETH",
+      "cash": [
+        {
+          "address": "0x2d270e6886d130d724215a266106e6832161eaed",
+          "symbol": "USDC",
+          "decimals": 6
+        }
+      ],
+      "intentRoute": true,
+      "verifiedAt": "2026-12-30"
+    },
+    "xlayer": {
+      "chainId": 196,
+      "native": "OKB",
+      "cash": [
+        {
+          "address": "0xb6ceceab302e2e4948951ee7843fc24e92933061",
+          "symbol": "USDC",
+          "decimals": 6
+        }
+      ],
+      "verifiedAt": "2026-12-30"
     }
   },
   "hyperliquid": {

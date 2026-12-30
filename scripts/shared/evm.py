@@ -112,6 +112,24 @@ CHAINS = {
         cash=("0x3600000000000000000000000000000000000000",),  # USDC, the ERC-20 face of the native asset
         block_seconds=0.5,
     ),
+    "ink": Chain(
+        code="INK",
+        name="Ink",
+        variable="INK",
+        chain_id=57073,
+        native="ETH",
+        cash=("0x2d270e6886d130d724215a266106e6832161eaed",),  # USDC
+        block_seconds=1.0,
+    ),
+    "xlayer": Chain(
+        code="XLAY",
+        name="X Layer",
+        variable="XLAYER",
+        chain_id=196,
+        native="OKB",
+        cash=("0xb6ceceab302e2e4948951ee7843fc24e92933061",),  # USDC
+        block_seconds=1.0,
+    ),
 }
 
 # --- who is who, the same on every chain above -------------------------------
@@ -127,7 +145,7 @@ BURN = "0x0000000000000000000000000000000000000000"
 
 # FOMO's second route across chains, which skips Relay. A sell sends the native asset from
 # the wallet's own operation into this contract, which names the Solana recipient; a buy is one
-# of two relayers calling it to swap its own native inventory into the token and deliver it. Every
+# of several relayers calling it to swap its own native inventory into the token and deliver it. Every
 # trade through it opens with an id event, whose data is the same intent id the Solana leg
 # carries in its memo, so the two legs join on it the way a Relay order id joins them.
 INTENT = "0xa834e70303322d86e5dae95ee47e9c6a073d9812"
