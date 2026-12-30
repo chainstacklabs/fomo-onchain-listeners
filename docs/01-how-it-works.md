@@ -91,9 +91,11 @@ chain's native asset.
 The borrowed contract is a public reference deployed at one address on every chain, so the pointer
 alone names FOMO only where FOMO is its only tenant. On Elysium it is, and on Robinhood Chain nearly
 so. On BNB Smart Chain, Base, Ethereum, Monad and Ink, other applications delegate to the same
-contract and run their operations through the same bundlers, but they pay through a **paymaster** — a contract that sponsors the gas and is named in
-the log line of every operation it pays for. A FOMO operation names none. The delegation plus the
-absence of a paymaster is the test on every EVM chain.
+contract and run their operations through the same bundlers, but they pay through a **paymaster** — a
+contract that sponsors the gas and is named in the log line of every operation it pays for. A FOMO
+operation names none. The delegation plus the absence of a paymaster is the test on every EVM chain.
+A few other wallets pass it, on Robinhood Chain, BNB Smart Chain, Base and X Layer, but their
+operations touch neither Relay nor the intent route; [`04-listening.md`](04-listening.md) covers them.
 
 Every one of those requests passes through a single contract, and that contract is what makes each
 EVM chain readable. The standard calls it the EntryPoint; this reference calls it the **operations
