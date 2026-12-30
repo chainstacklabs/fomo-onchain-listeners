@@ -70,9 +70,11 @@ address that no FOMO payment claims is counted, since it is either another appli
 payment the Solana leg has not decoded yet.
 
 One kind of application passes both tests: one that shares the delegation and names no paymaster
-either. BNB Smart Chain has it: over five minutes on 2026-12-30, 15 wallets ran 41 such operations,
-all swaps that stay on the chain, while FOMO's ran 97 through the two routes. None of the 41
-touched either route, so none reaches the feed; a count of unsponsored operations includes them.
+either. On BNB Smart Chain, over five minutes on 2026-12-30, 15 wallets ran 41 such operations, all
+swaps that stay on the chain, while FOMO's ran 97 through the two routes. On Robinhood Chain and
+Base a ring of a few wallets passes one token around the same way. None of these operations touches
+either route, so none reaches the feed; a count of unsponsored operations includes them. Nearly all
+come from ordinary bundlers, where every operation through a route came from the `0x4337…` fleet.
 
 The intent route is held to the same tests: a send into its contract is FOMO's when the sender
 carries the delegation and its operation names no paymaster, and a fill is FOMO's when the buyer
